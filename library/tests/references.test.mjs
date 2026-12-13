@@ -19,6 +19,25 @@ function fixture(body = '[detail](detail.md) and [facet](../facets/meaning.md).'
   const view=validateFiles(files,{root});assert.equal(view.status,'ready');return view;
 }
 
+test('the reference index skips raw HTML and comments in titles and prose', () => {
+  const files = new Map(fixture().files.map(file => [file.path, file.content]));
+  const path = 'trees/a/points/base.md';
+  files.set(path, record('base', [
+    'Visible [detail](detail.md). <!-- [hidden](ghost.md) -->',
+    '<div>\n[hidden](absent.md)\n</div>',
+    'After the block [other](../../b/points/other.md).',
+  ].join('\n\n')).replace('# base', '# [Base](detail.md) <!-- [hidden](../../b/points/other.md) -->'));
+  const view = validateFiles(files, { root: '/tmp/atlas-reference-fixture' });
+  const index = referenceIndex(view);
+  assert.equal(index.status, 'ready');
+  assert.deepEqual(index.diagnostics, []);
+  assert.deepEqual(index.references.filter(ref => ref.from.id === 'base').map(ref => ref.target.id), ['detail', 'detail', 'other']);
+  const plan = prepareMove(view, { point: 'other', path: 'trees/b/points/more.md', reason: 'Rename the file.' });
+  const base = plan.candidate.files.find(file => file.path === path).content;
+  assert.ok(base.includes('<!-- [hidden](../../b/points/other.md) -->'));
+  assert.ok(base.includes('After the block [other](../../b/points/more.md)'));
+});
+
 test('derived references retain exact identities, direct citers and source citation distinctions',()=>{
  const view=fixture('[detail](./detail.md#scope) and [facet](../facets/meaning.md); [source](../../../..//evidence.md).');
  const index=referenceIndex(view); assert.equal(index.status,'ready');assert.equal(view.status,'ready');
@@ -74,6 +93,50 @@ test('move edits the parsed destination rather than identical link text inside i
  assert.equal(referenceIndex(plan.candidate).diagnostics.length,0);
  const complex=fixture('> quoted line\n> [detail](detail.md)');
  assert.throws(()=>prepareMove(complex,{point:'detail',path:'trees/a/points/renamed.md',reason:'Rename'}),/Cannot safely repair/);
+});
+
+test('a destination ending at a CRLF excludes both bytes from a move', () => {
+  const view = fixture('[detail](detail.md\r\n  "See the evidence")\r\n');
+  const file = view.files.find(f => f.path === 'trees/a/points/base.md');
+  const { destination, location } = referenceIndex(view).references.find(r => r.from.id === 'base');
+  assert.equal(file.content.slice(destination.start, destination.end), 'detail.md');
+  assert.equal(file.content.slice(location.start, location.end), '[detail](detail.md\r\n  "See the evidence")');
+  const plan = prepareMove(view, { point: 'detail', path: 'trees/a/points/moved.md', reason: 'Move the detail.' });
+  assert.equal(plan.changes.find(c => c.path === file.path).after, file.content.replace('](detail.md', '](moved.md'));
+});
+
+test('table links keep the location of their own cell and moves leave code samples alone', () => {
+  const table = [
+    '| Example | [detail](detail.md) |',
+    '| --- | --- |',
+    '| `[detail](detail.md)` | [detail](detail.md) |',
+    '| [detail](detail.md) | [detail](detail.md) |',
+    'escaped \\| pipe | [detail](detail.md)',
+    '| | [detail](detail.md) |',
+  ];
+  const view = fixture(table.join('\r\n'));
+  const links = referenceIndex(view).references.filter(r => r.from.id === 'base');
+  const file = view.files.find(f => f.path === 'trees/a/points/base.md');
+  assert.deepEqual(links.map(r => [r.location.line, r.location.column]), [
+    [6, 13], [8, 27], [9, 3], [9, 25], [10, 19], [11, 5],
+  ]);
+  for (const { location, destination } of links) {
+    assert.equal(file.content.slice(location.start, location.end), '[detail](detail.md)');
+    assert.equal(file.content.slice(destination.start, destination.end), 'detail.md');
+  }
+  const plan = prepareMove(view, { point: 'detail', path: 'trees/a/points/moved.md', reason: 'Relocate the detail.' });
+  assert.equal(plan.status, 'ready');
+  const expected = file.content.replaceAll('](detail.md)', '](moved.md)').replace('`[detail](moved.md)`', '`[detail](detail.md)`');
+  assert.equal(plan.changes.find(c => c.path === file.path).after, expected);
+});
+
+test('an unlocatable table link still identifies its row and cannot be rewritten blindly', () => {
+  const view = fixture('| Example | Meaning |\n| --- | --- |\n| `[x](detail.md)` | [x\\|y](detail.md) |');
+  const [link] = referenceIndex(view).references.filter(r => r.from.id === 'base');
+  assert.equal(link.location.line, 8);
+  assert.equal(link.destination, undefined);
+  assert.throws(() => prepareMove(view, { point: 'detail', path: 'trees/a/points/moved.md', reason: 'Move' }),
+    /Cannot safely repair inline reference at trees\/a\/points\/base\.md:8/);
 });
 
 test('move refuses destinations that shadow an unchanged Atlas-root fallback reference',()=>{

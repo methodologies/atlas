@@ -18,14 +18,11 @@ Two patterns hold on every page.
   local service, the name of a source it shows, a link in prose to a file the
   Atlas cites and the service shows, and every Point and Facet under "Cited by"
   on that source's page.
-- **Open.** A name with `▸` stands in a margin. It is a link too, and with the
-  script it opens what it names here instead: as a panel in the main column,
-  under the Point whose margin named it, with its own margin and its own
-  "Close". One thing is open per margin. Panels nest, and the address's
-  fragment names the chain of what is open.
-
-The only bordered controls are "Outline", "?" (Help), "Close" and the search
-field.
+- **Open.** A margin link starts underlined. When it can open a panel,
+  `▸` replaces the underline. Open it to read the related Point or Facet
+  below the prose. Focus moves to the panel's linked title. Each panel
+  has its own margin and Close button. The address records the open
+  panels, one per margin.
 
 The Portal names records as the specification does: an Atlas holds Trees, a
 Tree is an outline of Points, and a Facet reads a Point through another Tree.
@@ -72,16 +69,14 @@ section the link names; on the page of a proposed change it is plain words. An
 export keeps its source lines and such links as they were: links to the source
 base when one is given, otherwise plain.
 
-Home lists the Trees, each with its top Point, its scope and its outline ("26
-Points"). "Outline" lays the same outlines over any page, with the
-reader's place marked. The search field ranks the Points and the Facets, each
-of which has a page, with the Library's own search, and lists at most 12. Each
-result shows its Tree and its kind, as its panel does: "Model · Point", "Model ·
-Decision · selected", "Model · Observation · 3 November 2026", or for a Facet
-"Product · Facet, seen from Model", as its page says; then its title and, under it,
-the Library's excerpt of its text around the first match. When more match than
-are listed, the list ends with "12 of 40 shown", with the real numbers; the
-line is neither a result nor a link.
+Home lists each Tree's top Point, scope and outline. On a Point page,
+**Outline** shows the same Trees with your place marked. Search ranks
+Points and Facets using the Library. Each result gives the Tree, kind,
+title and a short passage. When uncertainty matches and the body does
+not, the passage carries the label **Uncertainty**. The list shows up
+to 12 results and gives the total when more match. If search fails,
+the query stays in the field. Press Enter to retry or follow **Browse
+Outline** to the Trees on Home.
 
 On the local service, home also lists the proposed changes that are saved for
 the Atlas, each by its reason, with how many Points differ and when it was
@@ -294,5 +289,3 @@ The second walks the reader in headless Chromium with axe at 1440×900 and
 sideways scroll, any text under 10px, any departure from the two patterns as
 drawn, and any console error. Screenshots go to
 `tmp/portal-browser/screenshots/`, or to the folder `ATLAS_BROWSER_SHOTS` names.
-In the development checkout, the handbook's interface practice says how the
-Portal is built and its sheet practice how it is drawn.

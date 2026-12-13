@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { validateFiles, searchAtlas, searchAtlasPage, getPoint } from '../src/model.mjs';
-import { searchPoints } from '../src/search.mjs';
+import { searchPoints, snippet } from '../src/search.mjs';
 import { route } from '../src/route.mjs';
 
 const text = (header, title, body) => `---\n${JSON.stringify(header)}\n---\n# ${title}\n\n${body}\n`;
@@ -89,6 +89,36 @@ test('the shared matcher retains multilingual words and precise excerpts without
   assert.ok(result.snippet.text.length <= 241);
   assert.deepEqual(result.selector, { point: original.id });
   assert.throws(() => searchAtlas(view, { query: 'draft', presentation: 'generated' }));
+});
+
+test('Point and Facet excerpts locate a late identifier component at its original UTF-16 offset', () => {
+  const opening = 'Retry by default. '.repeat(20);
+  const body = `${opening}Exception: stop if allow_retransmit is false. ${opening}`;
+  // NFKC expands the ligature and folds the fullwidth underscore.
+  const note = `${opening}🧪 Exception: stop if ﬁ__allow\uFF3Fretransmit is false. ${opening}`;
+  const [point, facet] = searchPoints([
+    { id: 'warning', tree: 'design', title: 'Exception', on: 'policy', via: 'evidence', targets: ['observed'], body: note },
+    { id: 'policy', tree: 'design', title: 'Retries', body },
+  ], { query: 'retransmit', presentation: 'summary' });
+  assert.deepEqual(point.selector, { point: 'policy' });
+  assert.deepEqual(facet.selector, { tree: 'design', facet: 'warning' });
+  for (const [result, original] of [[point, body], [facet, note]]) {
+    const start = original.indexOf('retransmit') - 70;
+    assert.deepEqual(result.matches, [{ field: 'body', term: 'retransmit' }]);
+    assert.deepEqual(result.snippet, { text: original.slice(start, start + 240), start, end: start + 240, totalLength: original.length });
+  }
+});
+
+test('field-specific excerpts keep both UTF-16 boundaries intact around a normalized match', () => {
+  const opening = 'Retry by default. '.repeat(20);
+  // Put each unadjusted boundary inside a surrogate pair.
+  const excerpt = '🧪' + 'review_'.padStart(69) + 'cafe\u0301'.padEnd(169);
+  const value = opening + excerpt + '🧪';
+  const matches = [{ field: 'body', term: 'retry' }, { field: 'uncertainty', term: 'café' }];
+  assert.equal(snippet(value, matches).start, 0);
+  assert.deepEqual(snippet(value, matches, 'uncertainty'), {
+    text: excerpt, start: opening.length, end: opening.length + excerpt.length, totalLength: value.length,
+  });
 });
 
 test('discovery offers exact follow-ups while compact reading preserves claims and avoids ancestor bodies', () => {

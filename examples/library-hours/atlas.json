@@ -1,0 +1,9 @@
+{
+  "format": "atlas/1.2",
+  "id": "library-hours",
+  "title": "Evening hours at Eastbank Library",
+  "trees": [
+    "trees/programme",
+    "trees/operations"
+  ]
+}

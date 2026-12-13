@@ -1,6 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { parsePlainMarkdown } from '../src/frontmatter.mjs';
 import * as library from '../src/index.mjs';
 import { validateFiles, summarizeAtlas, summarizeDraft, readJsonChunk, prepareChange, prepareInitialization, listStyles, getStyle } from '../src/index.mjs';
 
@@ -92,12 +94,15 @@ test('exact JSON chunks preserve Unicode and bind continuation to bytes', () => 
   assert.throws(() => readJsonChunk({ prose: 'Changed' }, { expectedSha256: digest }), { code: 'STALE_REPORT' });
 });
 
-test('the six curated Styles are plain Markdown files, named by their file and adopted byte for byte', () => {
-  const ids = ['explanatory-perspectives', 'concise-perspectives', 'explanatory-subjects', 'concise-subjects', 'explanatory-synthesis', 'concise-synthesis'];
-  assert.deepEqual(listStyles().map(style => style.id), ids);
-  assert.ok(listStyles().every(style => Object.keys(style).join() === 'id,title' && style.title.trim()));
+test('the curated Styles are plain Markdown files, named by their file and adopted byte for byte', () => {
+  const styles = listStyles();
+  assert.deepEqual(styles, [
+    { id: 'field-guide', title: 'Field guide' },
+    { id: 'technical-reference', title: 'Technical reference' },
+  ]);
+  assert.ok(styles.every(style => Object.keys(style).join() === 'id,title'));
   const empty = validateFiles({}, { root: '/tmp/atlas-style-selection' });
-  for (const { id, title } of listStyles()) {
+  for (const { id, title } of styles) {
     const selected = getStyle(id);
     assert.deepEqual(Object.keys(selected), ['id', 'title', 'body', 'content']);
     assert.deepEqual([selected.id, selected.title], [id, title]);
@@ -108,7 +113,23 @@ test('the six curated Styles are plain Markdown files, named by their file and a
     assert.deepEqual(plan.candidate.atlas.style, { title, body: selected.body, path: 'style.md' });
     assert.equal(plan.changes.find(change => change.path === 'style.md').after, selected.content);
   }
-  for (const unknown of ['../../unrelated', 'README', 'explanatory-perspectives.md', '', undefined]) assert.equal(getStyle(unknown), null);
+  const retired = ['explanatory-perspectives', 'concise-perspectives', 'explanatory-subjects', 'concise-subjects', 'explanatory-synthesis', 'concise-synthesis'];
+  for (const id of [...retired, 'unknown-style', '../../unrelated', 'README', 'field-guide.md', 'Field guide', '', undefined]) {
+    assert.equal(getStyle(id), null, id);
+    assert.throws(() => prepareInitialization(empty, { id: 'selection', title: 'Selected policy', styleId: id }), { code: 'INVALID_REQUEST' }, id);
+  }
+});
+
+test('each example reads its Field guide and local conventions from its own style.md', async () => {
+  for (const name of ['offline-notes', 'library-hours']) {
+    const root = new URL(`../../examples/${name}/`, import.meta.url);
+    const local = readFileSync(new URL('style.md', root), 'utf8');
+    const view = await library.openAtlas(fileURLToPath(root));
+    assert.equal(view.status, 'ready', JSON.stringify(view.diagnostics));
+    assert.equal(view.atlas.style.title, 'Field guide', name);
+    assert.deepEqual(view.atlas.style, { ...parsePlainMarkdown(local), path: 'style.md' }, name);
+    assert.equal(view.files.find(file => file.path === 'style.md').content, local, name);
+  }
 });
 
 test('the Library exports exactly its 1.2 operations', () => {

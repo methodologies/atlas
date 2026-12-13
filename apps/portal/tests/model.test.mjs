@@ -2,11 +2,11 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import { openModel, sourceStates, searchIndex, fingerprint, searchModule, linkSourcePages } from '../src/model.mjs';
+import { openModel, present, sourceStates, searchIndex, fingerprint, searchModule, linkSourcePages } from '../src/model.mjs';
 import { renderBlocks } from '../src/markdown.mjs';
-import { openAtlas } from '../../../library/src/model.mjs';
+import { openAtlas, validateFiles } from '../../../library/src/model.mjs';
 import { staleSources, referenceIndex } from '../../../library/src/references.mjs';
-import { atlas, sha256, sources, week, policy, record } from './fixture.mjs';
+import { atlas, files, sha256, sources, week, policy, record } from './fixture.mjs';
 
 test('the model holds each account in reading order, with every Point placed among the others', async t => {
   const { root } = await atlas(t);
@@ -57,6 +57,21 @@ test('a Point knows the Points its prose links to, and those whose prose links t
   assert.deepEqual(alone.get('service-fog').linkedFrom, ['service-timetable']);
 });
 
+test('a bounded reference scan keeps the Point links it found and reports the limit separately', () => {
+  const records = new Map([...files()].filter(([file]) => !file.startsWith('sources/')));
+  const full = present(validateFiles(records)).atlas;
+  assert.equal(full.referenceLimit, null);
+  assert.deepEqual(full.points.get('service-fog').linkedFrom, ['service-timetable', 'harbour-signal']);
+  // The scan reaches the refund after fog, but before the timetable and the signal.
+  records.set('trees/service/points/refund.md', record({ id: 'service-refund', sources: Array(10000).fill({ uri: 'log.md' }) },
+    'A stopped sailing is refunded', 'The fare is returned.'));
+  const partial = present(validateFiles(records)).atlas;
+  assert.deepEqual(partial.points.get('service-fog').linksTo, ['vessel-radar', 'service-refund', 'harbour-base']);
+  assert.equal(partial.referenceLimit, 10000);
+  assert.deepEqual(partial.points.get('vessel-radar').linkedFrom, ['service-fog']);
+  assert.deepEqual(partial.points.get('service-fog').linkedFrom, []);
+});
+
 test('a Facet stands on the Point it is said of and on each Point it draws on', async t => {
   const { root } = await atlas(t);
   const { points, facets } = (await openModel(root)).atlas;
@@ -80,9 +95,9 @@ test('each source carries what a reader sees of it, and stands against what it c
   });
   const model = await openModel(root);
   const point = id => model.atlas.points.get(id), base = point('service-base'), cited = base.sources;
-  assert.deepEqual(cited[0], { uri: 'sources/log.md', title: 'Crossing log', role: 'evidence', locator: 'Week 45', stamp: sha256(sources['sources/log.md']), remote: false, shown: 'sources/log.md', href: null });
-  assert.deepEqual(cited[4], { uri: '../outside/policy.md', title: 'Company policy', role: 'history', locator: null, stamp: sha256(policy), remote: false, shown: 'outside/policy.md', href: null });
-  assert.deepEqual(cited[5], { uri: 'https://example.org/harbour-rules', title: 'Harbour rules', role: null, locator: null, stamp: null, remote: true, shown: 'https://example.org/harbour-rules', href: 'https://example.org/harbour-rules' });
+  assert.deepEqual(cited[0], { uri: 'sources/log.md', title: 'Crossing log', role: 'evidence', revision: null, locator: 'Week 45', stamp: sha256(sources['sources/log.md']), remote: false, shown: 'sources/log.md', href: null });
+  assert.deepEqual(cited[4], { uri: '../outside/policy.md', title: 'Company policy', role: 'history', revision: null, locator: null, stamp: sha256(policy), remote: false, shown: 'outside/policy.md', href: null });
+  assert.deepEqual(cited[5], { uri: 'https://example.org/harbour-rules', title: 'Harbour rules', role: null, revision: '2026-10', locator: null, stamp: null, remote: true, shown: 'https://example.org/harbour-rules', href: 'https://example.org/harbour-rules' });
   assert.deepEqual(await sourceStates(model, [base]), [['current', 'changed', 'missing', 'unstamped', 'denied', 'remote']]);
   assert.deepEqual(await sourceStates(model, [base], { allowedRoots: [root, path.join(workspace, 'outside')] }), [['current', 'changed', 'missing', 'unstamped', 'current', 'remote']], 'a granted folder is read');
 
@@ -205,6 +220,22 @@ test('the search index is what the Library\'s own search ranks', async t => {
   assert.deepEqual(only.records.map(item => item.id), ['harbour-base', 'harbour-signal']);
   const service = searchIndex(await openModel(root, { trees: ['service'] }));
   assert.deepEqual(service.records.filter(item => item.on).map(item => [item.id, item.via, item.targets]), [['fog-radar', 'vessel', []], ['gale', 'harbour', []]], 'a Facet seen from a Tree not held keeps its name, and draws on nothing here');
+});
+
+test('raw blocks, comments and long destinations stay inert in the reader', () => {
+  const calls = [];
+  const text = [
+    'A [visible](ok.md) link. <!-- [ignored](hidden.md) --> <input value="x">',
+    '<div>\n[hidden](secret.md)\n<script>alert(1)</script>\n</div>',
+    `[Too long](https://example.org/${'x'.repeat(16385)})`,
+  ].join('\n\n');
+  const html = renderBlocks(text, { link(href) { calls.push(href); return { href }; } }).map(block => block.html).join('');
+  assert.deepEqual(calls, ['ok.md']);
+  assert.match(html, /&lt;!-- \[ignored\]\(hidden\.md\) --&gt;/);
+  assert.match(html, /&lt;script&gt;alert\(1\)&lt;\/script&gt;/);
+  assert.doesNotMatch(html, /<(script|input|div|!--)/);
+  assert.equal(html.match(/<a /g)?.length, 1);
+  assert.ok(html.includes('Too long'));
 });
 
 test('Markdown never runs authored HTML, never loads an image, and links only where it is told', () => {

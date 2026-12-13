@@ -2,7 +2,7 @@
 // Facet as proposed with its differences. This is the only module that reads drafts.
 import { listDrafts, loadDraft, inspectChange, applyBlocker } from '../../../library/src/authoring.mjs';
 import { reviewImpact } from '../../../library/src/absorb.mjs';
-import { present } from './model.mjs';
+import { present, REFERENCE_LIMIT } from './model.mjs';
 import { renderBlocks } from './markdown.mjs';
 
 // ── What is read from the Library ───────────────────────────────────────────────────────────
@@ -65,6 +65,8 @@ function heldTo(earlier, later, word) {
  * Atlas a change was prepared against even when that one does not validate or holds no Atlas yet.
  *   points    `[{ id, word }]`, word being 'new', 'changed', 'removed', or 'stamped' when only the stamps of its sources differ
  *   facets    `[{ key, word }]`, the same
+ *   titleLinks  Map from a proposed Point or Facet's path to its title's link destinations `{ before, after }` where they differ
+ *   referenceLimits  `{ before, after }`, each the bound of an incomplete scan or null
  *   accounts  Map of the ID of each account that differs to `{ word, parts, was }`: a new one has the word 'new', a
  *             removed one 'removed', one that stays 'changed' with which of its own 'title', 'scope' and 'outline'
  *             differ and `was: { title, scope }`, each the earlier text when it differs, else null
@@ -74,13 +76,18 @@ function heldTo(earlier, later, word) {
  *             `title`, `id` and `order` (the account IDs in order) each `{ before, after }` when it differs
  *   was       what the records the review names held as it was: `Map(path -> { kind, id, name })`, as `holdings` gives it
  */
-function changedRecords(views) {
+function changedRecords(views, beforeAtlas, afterAtlas) {
   const review = reviewImpact(views.before, views.after);
   if (review.status !== 'ready') return null;
+  // All mentions on one side share a single scan. With no targets on that side, ask the model's own index.
+  const limit = (mentions, atlas) => {
+    if (!mentions.length) return atlas?.referenceLimit ?? null;
+    return mentions[0].bounds.exhaustive ? null : REFERENCE_LIMIT;
+  };
   const word = entry => !entry.before ? 'new' : !entry.after ? 'removed' : 'changed';
   // A claim or view whose sources differ only in their stamps says what it said: it is stamped, not changed.
   const unstamped = record => ({ ...record, sources: (record.sources ?? []).map(({ sha256: _, ...source }) => source) });
-  const told = entry => entry.before && entry.after && same(unstamped(entry.before), unstamped(entry.after)) ? 'stamped' : word(entry);
+  const told = entry => !entry.titleLinks && entry.before && entry.after && same(unstamped(entry.before), unstamped(entry.after)) ? STAMPED : word(entry);
   const held = entry => entry.after ?? entry.before;
   const parts = ({ before, after }) => [['title', before.title !== after.title], ['scope', before.scope !== after.scope], ['outline', before.base !== after.base || !same(before.children, after.children)]]
     .filter(([, differs]) => differs).map(([part]) => part);
@@ -91,6 +98,8 @@ function changedRecords(views) {
   return {
     points: review.changedPoints.map(entry => ({ id: entry.id, word: told(entry) })),
     facets: review.changedFacets.map(entry => ({ key: `${held(entry).tree}:${held(entry).id}`, word: told(entry) })),
+    titleLinks: new Map([...review.changedPoints, ...review.changedFacets].filter(entry => entry.titleLinks).map(entry => [entry.after.path, entry.titleLinks])),
+    referenceLimits: { before: limit(review.mentions.before, beforeAtlas), after: limit(review.mentions.after, afterAtlas) },
     accounts: new Map(review.changedTrees.map(entry => [entry.id, account(entry)])),
     checks: review.changedChecks.map(entry => heldTo(entry.before, entry.after)),
     style: !style ? null : !style.before ? 'new' : style.before.title !== style.after.title || style.before.body !== style.after.body ? 'changed' : 'file',
@@ -107,6 +116,8 @@ function changedRecords(views) {
  * The Library's review says what differs, read against that Atlas whether it validates or not; a record it removes
  * from one that cannot be presented has no page to draw it on, so its file is named instead, with what it was called.
  *   words     `{ points: Map(id, word), facets: Map(key, word) }`
+ *   titleLinks  the changed title destinations as `changedRecords` gives them
+ *   referenceLimits  the bounds of incomplete scans as `changedRecords` gives them
  *   only      `{ points: Set, facets: Set }`: records whose file it rewrites while nothing in them differs
  *   own       Map of account ID to `{ word, parts, was }`: what differs of an account itself, as `changedRecords` gives
  *             it; `parts` holds 'file' when only its file does
@@ -122,7 +133,7 @@ function changedRecords(views) {
  */
 function tell(views, after, earlier, files) {
   const words = { points: new Map(), facets: new Map() }, only = { points: new Set(), facets: new Set() }, own = new Map();
-  const records = changedRecords(views), proposed = holdings(views.after), was = records?.was ?? new Map();
+  const records = changedRecords(views, earlier, after), proposed = holdings(views.after), was = records?.was ?? new Map();
   let style = null, checks = [], itself = null;
   const atlasItself = (word, parts, manifest = null) => ({ word, parts, title: after.title, id: after.id,
     order: manifest?.order ? [...after.accounts.values()].map(account => account.title) : null, was: { title: manifest?.title?.before ?? null, id: manifest?.id?.before ?? null } });
@@ -153,7 +164,8 @@ function tell(views, after, earlier, files) {
   const stamped = { claims: stampedIn(words.points), views: stampedIn(words.facets) };
   // A change that only stamps writes nothing but the files of the Points and Facets it stamps.
   const stampsOnly = stamped.claims + stamped.views > 0 && stamped.claims + stamped.views === files.length;
-  return { words, only, own, style, checks, itself, files: unnamed, differs: records ? records.points.filter(point => point.word !== STAMPED).length : files.filter(file => /\/points\/.+\.md$/.test(file.path)).length, stamped, stampsOnly };
+  return { words, titleLinks: records?.titleLinks, referenceLimits: records?.referenceLimits, only, own, style, checks, itself, files: unnamed,
+    differs: records ? records.points.filter(point => point.word !== STAMPED).length : files.filter(file => /\/points\/.+\.md$/.test(file.path)).length, stamped, stampsOnly };
 }
 
 // ── What differs between two texts ──────────────────────────────────────────────────────────
@@ -217,30 +229,54 @@ function valueMark(was, now) {
  * source whose stamp alone differs is 'stamped'.
  */
 function sourceMarks(before, after) {
-  const cited = source => [source.uri, source.title, source.role, source.locator, source.stamp];
-  const shown = source => [source.title, source.shown, source.locator, source.role];
-  const left = [...before], marks = after.map(source => ({ source, word: 'new', before: null }));
-  for (const mark of marks) {
-    const exact = left.findIndex(old => same(cited(old), cited(mark.source)));
-    if (exact >= 0) { left.splice(exact, 1); mark.word = null; }
+  const earlier = before.map(source => ({ source, word: 'removed', before: null }));
+  const marks = after.map(source => ({ source, word: 'new', before: null }));
+  const pair = (old, mark, word) => {
+    old.word = null;
+    mark.word = word;
+    if (word === 'changed') mark.before = old.source;
+  };
+  // Reserve exact citations before matching changes of stamp. If the surplus copies carry different stamps,
+  // choosing one to leave over would make the next comparison depend on list order.
+  const citation = ({ uri, title, role, revision, locator }) => [uri, title, role, revision, locator];
+  const matchCopies = (word, key) => {
+    const left = Map.groupBy(earlier.filter(row => row.word), key);
+    for (const [id, right] of Map.groupBy(marks.filter(row => row.word === 'new'), key)) {
+      const old = left.get(id);
+      if (!old) continue;
+      const larger = old.length > right.length ? old : right;
+      if (old.length !== right.length && larger.some(row => row.source.stamp !== larger[0].source.stamp)) continue;
+      for (let i = 0; i < Math.min(old.length, right.length); i++) pair(old[i], right[i], word);
+    }
+  };
+  matchCopies(null, ({ source }) => JSON.stringify([...citation(source), source.stamp]));
+  matchCopies(STAMPED, ({ source }) => JSON.stringify(citation(source)));
+
+  // A shared edition or passage must point to just one partner in each direction. Only a lone remaining
+  // pair can be identified by the URI alone.
+  const uri = row => row.source.uri;
+  const shares = (a, b) => (a.revision && a.revision === b.revision) || (a.locator && a.locator === b.locator);
+  const left = Map.groupBy(earlier.filter(row => row.word), uri);
+  for (const [id, right] of Map.groupBy(marks.filter(row => row.word === 'new'), uri)) {
+    const old = left.get(id);
+    if (!old) continue;
+    for (const mark of right) {
+      const matches = old.filter(row => shares(row.source, mark.source));
+      if (matches.length === 1 && !right.some(other => other !== mark && shares(matches[0].source, other.source))) {
+        pair(matches[0], mark, 'changed');
+      }
+    }
+    const removed = old.filter(row => row.word), added = right.filter(row => row.word === 'new');
+    if (removed.length === 1 && added.length === 1) pair(removed[0], added[0], 'changed');
   }
-  for (const mark of marks) {
-    const earlier = mark.word ? left.findIndex(old => old.uri === mark.source.uri) : -1;
-    if (earlier >= 0) { const [old] = left.splice(earlier, 1); const alike = same(shown(old), shown(mark.source)); mark.word = alike ? STAMPED : 'changed'; mark.before = alike ? null : old; }
-  }
-  marks.push(...left.map(source => ({ source, word: 'removed', before: null })));
+  marks.push(...earlier.filter(row => row.word));
   return marks.some(mark => mark.word) ? marks : null;
 }
 
 // ── A proposed change ───────────────────────────────────────────────────────────────────────
 
-const kept = new Map();
-
-/** Everything about one saved draft that does not depend on the Atlas as it is now. Kept per revision. */
-async function read(root, id, revision) {
-  const key = `${root}\0${id}`;
-  if (kept.get(key)?.revision === revision) return kept.get(key);
-  const draft = await loadDraft(root, id);
+/** Everything about a draft that can be read from its own bytes, independently of the Atlas as it is now. */
+export function presentDraft(draft) {
   const views = inspectChange(draft.plan);
   const model = present(views.after), before = present(views.before);
   const after = model.atlas, earlier = before.atlas, files = changedFiles(draft);
@@ -248,15 +284,26 @@ async function read(root, id, revision) {
   const told = after ? tell(views, after, earlier, files) : { words: { points: new Map(), facets: new Map() }, style: null, checks: [], itself: null,
     files: files.map(file => ({ ...file, name: holdings(views.before).get(file.path)?.name ?? null })), differs: files.filter(file => /\/points\/.+\.md$/.test(file.path)).length, stamped: { claims: 0, views: 0 }, stampsOnly: false };
   const words = told.words;
-  const proposal = {
-    id, revision: draft.revision, reason: draft.plan.reason, preparedAt: draft.updatedAt, baseline: draft.plan.baseline.identity,
+  return {
+    id: draft.id, revision: draft.revision, reason: draft.plan.reason, preparedAt: draft.updatedAt, baseline: draft.plan.baseline.identity,
     root: model.root, title: after?.title ?? earlier?.title ?? 'Atlas', invalid: draft.plan.status === 'invalid',
     // The diagnostics of the Atlas as proposed are read again from its bytes; a change refused for itself carries its own.
     diagnostics: after ? draft.plan.validation.diagnostics.map(({ code, path, message }) => ({ code, path, message })) : model.diagnostics,
     model, before, words, style: told.style, checks: told.checks, itself: told.itself, files: told.files, differs: told.differs, stamped: told.stamped, stampsOnly: told.stampsOnly,
+    ...(told.titleLinks?.size ? { titleLinks: told.titleLinks } : {}),
+    ...(told.referenceLimits?.before || told.referenceLimits?.after ? { referenceLimits: told.referenceLimits } : {}),
     accounts: after ? byAccount(after, earlier, words, told.own, told.only) : [],
     ...(after ? alsoRead(after, earlier, words) : { above: [], drawing: [] }),
   };
+}
+
+const kept = new Map();
+
+/** Keep the reading of each saved draft per revision. */
+async function read(root, id, revision) {
+  const key = `${root}\0${id}`;
+  if (kept.get(key)?.revision === revision) return kept.get(key);
+  const proposal = presentDraft(await loadDraft(root, id));
   kept.delete(key);
   kept.set(key, proposal);
   if (kept.size > 8) kept.delete(kept.keys().next().value);
@@ -348,7 +395,7 @@ export async function listProposals(root, live) {
  * it throws, with the Library's words, when the draft or the store of drafts cannot be read.
  *
  * Returns `{ id, revision, reason, preparedAt, baseline, standing, blocker, invalid, root, title, diagnostics, model,
- * before, live, words, style, checks, itself, files, differs, accounts, above, drawing }`. Every file the change
+ * before, live, words, titleLinks?, referenceLimits?, style, checks, itself, files, differs, accounts, above, drawing }`. Every file the change
  * writes is named by one of `itself`, `accounts`, `style`, `checks` and `files`.
  *   baseline     the identity of the Atlas it was prepared against
  *   standing     'ready', 'invalid' (the Atlas as proposed does not validate, or the change alters the Style
@@ -361,6 +408,8 @@ export async function listProposals(root, live) {
  *   before       the Atlas it was prepared against, presented; its `atlas` is null when it does not validate, and a
  *                Point or Facet that differs then has no earlier text to show
  *   words        `{ points: Map(id, word), facets: Map(key, word) }`, word being 'new', 'changed', 'removed' or 'stamped'
+ *   titleLinks   when title links differ, `Map(proposed path -> { before, after })`, each list in title order
+ *   referenceLimits  when either reference scan was incomplete, `{ before, after }`, each the bound reached or null
  *   style        'new' when the Atlas it was prepared against held no Style, 'changed' when the Style's title or text
  *                differs, 'file' when only its file does, else null
  *   checks       the Checks that differ: `[{ title, path, level, status, html, word, was }]`, each with its text as
@@ -399,6 +448,13 @@ export async function openProposal(root, id, live) {
 const unmarked = (word, proposal) => ({ word, title: null, standing: null, place: null, blocks: null, uncertainty: null, sources: null, words: proposal.words, proposed: proposal.model.atlas, gone: { beneath: [], beside: [], facets: [] } });
 const struck = blocks => blocks.map(block => ({ html: block.html, word: 'removed', before: null }));
 
+/** A title's words and the destinations behind them can change independently. */
+function markTitle(marks, proposal, record, was) {
+  if (was && was.title !== record.title) marks.title = was.title;
+  const links = proposal.titleLinks?.get(record.file);
+  if (links) marks.titleLinks = links;
+}
+
 /**
  * One Point as proposed, with what differs from the Atlas the proposal was prepared against.
  * Null when the proposal neither holds nor removes a Point with this ID.
@@ -407,6 +463,7 @@ const struck = blocks => blocks.map(block => ({ html: block.html, word: 'removed
  * Point the proposal removes), whether the Atlas as it is holds this Point, and `marks`:
  *   word          the Point's own word ('new', 'changed', 'removed' or 'stamped'), or null
  *   title         the earlier title, when it differs
+ *   titleLinks    the destinations in title order, `{ before, after }`, when they differ
  *   standing      `{ word, before }` when its standing differs
  *   place         when it moved, `{ account, claims }`: the title of the account it stood in before, and the claims
  *                 that stood above it there as `{ id, title, word }`, each as the proposal has it
@@ -429,8 +486,8 @@ export function proposedPoint(proposal, id) {
   const point = after?.points.get(id);
   if (!point) return null;
   const was = word === 'changed' || word === STAMPED ? earlier?.points.get(id) : null;
+  markTitle(marks, proposal, point, was);
   if (was) {
-    if (was.title !== point.title) marks.title = was.title;
     marks.standing = valueMark(was.standing, point.standing);
     if (was.account !== point.account || !same(was.above, point.above)) marks.place = { account: earlier.accounts.get(was.account).title,
       claims: was.above.map(claim => ({ id: claim, title: (after.points.get(claim) ?? earlier.points.get(claim)).title, word: words.points.get(claim) ?? null })) };
@@ -449,7 +506,7 @@ export function proposedPoint(proposal, id) {
 /**
  * One Facet as proposed, by its key, with what differs from the Atlas the proposal was prepared
  * against. Null when the proposal neither holds nor removes it. Returns `{ atlas, facet, marks, asItIs }`;
- * `marks` is as for a Point, of which a Facet has `word`, `title`, `blocks`, `uncertainty`, `sources`, `words` and `proposed`.
+ * `marks` is as for a Point, of which a Facet has `word`, `title`, `titleLinks`, `blocks`, `uncertainty`, `sources`, `words` and `proposed`.
  */
 export function proposedFacet(proposal, key) {
   const after = proposal.model.atlas, earlier = proposal.before.atlas, words = proposal.words;
@@ -461,8 +518,8 @@ export function proposedFacet(proposal, key) {
   const facet = after?.facets.get(key);
   if (!facet) return null;
   const was = word === 'changed' || word === STAMPED ? earlier?.facets.get(key) : null;
+  markTitle(marks, proposal, facet, was);
   if (was) {
-    if (was.title !== facet.title) marks.title = was.title;
     if (was.body !== facet.body) marks.blocks = blockDifference(was.blocks, facet.blocks);
     marks.uncertainty = valueMark(was.uncertainty, facet.uncertainty);
     marks.sources = sourceMarks(was.sources, facet.sources);

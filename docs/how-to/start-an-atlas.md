@@ -2,8 +2,8 @@
 
 Use this guide when a project has no Atlas yet.
 
-You choose where the Atlas lives and how it is written. Atlas prepares it as a
-draft and writes nothing until you have read the draft and applied it. Here
+You choose where the Atlas lives and how it is written. Atlas saves a
+draft and writes the records only when you apply it. Here
 `PROJECT` is your project's directory. From a source checkout the command is
 `pnpm atlas`, run from the repository root
 ([Install Atlas](install.md#from-the-source-checkout)).
@@ -41,43 +41,44 @@ and the order in which a project selects its Atlas in the
 
 ## Choose a Style
 
-The Style is the Atlas's own statement of how it is written: which accounts the
-Atlas keeps and what each owns, and how much of the argument it carries apart
-from its sources.
-Your agent follows it in every change, and no Style is chosen for you. Why an
-Atlas keeps one is in [Styles](../explanation/styles.md).
+Choose the [Style](../explanation/styles.md) your agent will follow.
+There is no default. The [catalogue](../../styles/README.md)
+offers two starting points.
 
-List the curated Styles, then read one:
+- **Field guide** collects findings into a hierarchy of explanations so
+  the next person or agent can see what they establish together.
+- **Technical reference** helps readers who look up a rule or operation
+  and need its prerequisites, expected result and reasons for refusal.
+
+List the IDs and read the definitions. The [worked comparison](../../examples/styles.md)
+uses the same material for both.
 
 ```sh
 atlas styles
-atlas styles show explanatory-perspectives
+atlas styles show field-guide
+atlas styles show technical-reference
 ```
 
-`atlas styles` lists each Style's `id` and title. `atlas styles show`, given
-an `id`, prints the exact text the Atlas adopts as its `style.md`. The
-[catalogue](../../styles/README.md) explains the two choices, and the
-[worked comparison](../../examples/styles.md) applies all six Styles to the same
-material.
+`atlas styles show ID` prints the exact Markdown for `style.md`. You can also
+supply your own complete file with one H1 title, a body and no header.
 
 ## Prepare it
 
-Choose the Atlas's ID and title, and give the Style's ID:
+Choose the Atlas's ID and title. For [`--style`](../reference/cli.md#init),
+give `field-guide`, `technical-reference` or a file path such as
+`./my-style.md`. This example uses Field guide.
 
 ```sh
-atlas --root ATLAS init --id notes-app --title "Notes app" --style explanatory-perspectives
+atlas --root ATLAS init --id notes-app --title "Notes app" --style field-guide
 ```
 
-This saves a draft and writes nothing in `ATLAS`. The draft's `id` and
-`revision` stand at the top of what it prints; they are `ID` and `REV` below:
+This saves a draft for `atlas.json` and `style.md` and leaves `ATLAS`
+untouched. Use the draft's `id` and `revision` as `ID` and `REV` below.
 
 ```text
   "id": "fbb6f0c5-40f7-4345-bd52-77188ecfecd9",
   "revision": "094ff0a8fae0ce31233f073d2da595ebdb7f623e91a8fa81312d8a349e2fabe9",
 ```
-
-The draft writes two files, `atlas.json` and `style.md`. A Style of your own is
-given as the path of its file; see [`init`](../reference/cli.md#init).
 
 ## Read it and apply it
 
@@ -97,7 +98,8 @@ workspace file, `atlas open PROJECT` shows the same.
 The draft's page says "Ready to apply". Under "What differs", "This Atlas" is
 marked new, and "How this Atlas is written" names the Style, whose page shows
 its text. Under "To apply" stands the command that applies the draft.
-`atlas --root ATLAS review ID` prints the same effects as JSON.
+Use `atlas --root ATLAS review ID --full` to inspect the proposed Style
+in `effects.changedStyle.after.body` and the revision in `draft.revision`.
 
 Apply it:
 
@@ -109,9 +111,10 @@ atlas --root ATLAS apply ID --revision REV
   "status": "complete",
 ```
 
-`ATLAS` now holds `atlas.json` and `style.md`, and the draft is gone. Why a
-change waits as a draft and is applied at the revision you read is in
-[How changes land](../explanation/how-changes-land.md).
+`ATLAS` now holds `atlas.json` and its own `style.md`. The
+[`apply` result](../reference/cli.md#apply) says whether the draft was
+removed or kept. [How changes land](../explanation/how-changes-land.md)
+explains why you apply the revision you read.
 
 Check the Atlas:
 
@@ -128,6 +131,14 @@ and no Trees yet.
 
 ## Next
 
-Your agent writes the Atlas's Trees and Points. [Connect it](connect-an-agent.md),
-then [ask it for the first Tree](ask-for-a-change.md): what the Atlas is for,
-who will read it, and which of the project's files to read.
+Start with something you had to work out that the next person or agent
+will need. [Connect your agent](connect-an-agent.md) and tell it who
+will use the explanation and which project files support it.
+
+> Prepare the first Tree from what we learned in this session. Explain
+> the conclusion, what supports it and what would change it. Cite the
+> passages you checked and leave the draft for my review.
+
+[Read the proposed change](ask-for-a-change.md#read-the-proposed-change)
+as someone who missed the conversation. Once the first Tree is in place,
+your agent can [absorb new material](absorb-material.md) into it.

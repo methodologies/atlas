@@ -65,10 +65,9 @@ export interface TransactionSummary {
 export interface UnreadableStateFile { file: string; code: string; message: string }
 /**
  * The journals that remain, and each journal file that does not load; one unreadable journal hides no other. Sorted by file
- * name. A journal is kept only while its transaction is unfinished, so these are the unfinished transactions, and a
- * finished one (complete or rolled back) whose journal could not be removed. A journal that is not whole, in a phase
- * of its own and with each change and summary field in its shape, is unreadable (`INVALID_STATE`, "Invalid transaction
- * journal.").
+ * name. Includes unfinished transactions and any whose journals remain after completion or rollback.
+ * Journals with missing fields, an unknown phase or malformed changes or summaries are unreadable
+ * (`INVALID_STATE`, "Invalid transaction journal.").
  */
 export function listTransactions(root: string): Promise<{ transactions: TransactionSummary[]; unreadable: UnreadableStateFile[] }>;
 /** What stops the next apply: its code and message, and the journal it concerns. */
@@ -89,7 +88,7 @@ export interface ApplyBlocker { code: string; message: string; transaction?: str
 export function applyBlocker(root: string): Promise<ApplyBlocker | null>;
 /**
  * `identity`, `baselineRestored` and `diagnostics` are given by the recovery that rolls the transaction back, which then
- * removes its journal. `baselineRestored` is true when the Atlas reads back whole (not `incomplete`) at the identity the
+ * tries to remove its journal. `baselineRestored` is true when the Atlas reads back whole (not `incomplete`) at the identity the
  * transaction started from. Recovering a journal already rolled back, whose removal failed, removes it and gives
  * `{ format, status, transaction }`; a journal that is gone is `NOT_FOUND`.
  */
@@ -102,8 +101,8 @@ export interface DraftListing { id: string; revision: string; updatedAt: string;
 /** Every saved draft that loads, and every draft file that does not; one unreadable draft hides no other. Sorted by file name. */
 export function listDrafts(root: string): Promise<{ drafts: DraftListing[]; unreadable: UnreadableStateFile[] }>;
 /**
- * A completed apply removes its draft (`draft: 'removed'`) and then its journal; an interrupted or noop one keeps it. A draft
- * that cannot be removed is reported kept, and its journal stays, complete. Until an interrupted transaction is recovered,
+ * A completed apply tries to remove its draft and then its journal. A complete journal can remain even after draft removal.
+ * An interrupted or noop apply keeps its draft. Until an interrupted transaction is recovered,
  * the Atlas takes no apply of any draft (`LOCKED`; see `applyBlocker`).
  */
 export function applyDraft(root: string, id: string, options: ApplyOptions & { expectedRevision: string }): Promise<ApplyResult & { draft: 'removed' | 'kept' }>;

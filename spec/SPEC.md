@@ -1,9 +1,11 @@
 # Atlas
 
-An Atlas explains a project. A reader, who may be a person or a software agent,
-descends from an account's top claim to the detail that supports it. The agents
-who keep the Atlas can keep it true. Source documents and code remain
-independently useful; an Atlas explains them and leads back to them.
+An Atlas is a maintained explanation of a project. It organizes project
+knowledge into a hierarchy of claims and their explanations. People and
+agents can follow a conclusion down to its supporting details, trace a
+detail back to the claims it qualifies and check the evidence at its
+source. Documents, data and code keep their own authority and can be
+used independently.
 
 This document owns meaning. [Format](spec/FORMAT.md) owns encoding,
 [Operations](spec/OPERATIONS.md) owns reading and changing behavior, and the
@@ -21,7 +23,8 @@ discipline or a question the project keeps answering.
 Each Tree has exactly one Base Point. The Base is an ordinary Point. Its claim
 is the account's top claim and its explanation says what the account
 establishes as a whole. It MAY stand alone while its account develops. Tree
-metadata records identity and scope; the Base explains the subject.
+metadata records identity and scope. The Base explains what a reader can
+conclude within that scope and why.
 
 ## Point
 
@@ -32,18 +35,25 @@ so that the titles down a path read as an argument. A Point MUST have exactly
 one owning Tree and one place in it. Its ID remains stable through revision
 and path changes.
 
-A Point develops into further Points. A development is a claim the Point above
-depends on, qualifies or details, and that needs its own reference, assessment
-or revision. Placement provides context; support comes from sources and
-reasoning. Every level explains: a higher Point says what its developments
-establish together, and its claim MUST stay within what they and its sources
-support. Knowledge that needs independent reference has one owning Point;
-other records refer to it instead of restating it differently. Links provide
-references; they leave ownership and placement unchanged.
+A development is a Point that supports, qualifies or details the Point
+above it. It warrants a separate place when a reader needs to refer to it,
+assess it or revise it independently. A necessary condition belongs with
+the claim it limits even when a development explains the condition in
+detail. Placement provides context. The sources and the argument in the
+explanation support the claim.
+
+A reader can enter at any Point. Each Point explains its claim in its own
+right. A higher Point says what its developments establish together. Its
+claim MUST stay within what they and its sources support. A Point can
+explain why the evidence leaves a question open.
+
+Knowledge that needs independent reference has one owning Point. Other
+records can state what follows for their own claims and refer to the owner
+for the full explanation. Links leave ownership and placement unchanged.
 
 Every Point MUST keep the scope and uncertainty that limit its claim. A
-statement that rests on the account's own reading, not on a source, MUST say
-so where it stands.
+statement that goes beyond its sources MUST identify the account's own
+interpretation where the statement appears.
 
 ## Facet
 
@@ -51,7 +61,9 @@ A Facet attaches to a Point and reads that Point's claim through another Tree.
 It names that Tree, the Points there that bear on the claim, and what follows
 from them, such as a dependency, a qualification, a consequence or a tension.
 A Facet earns its place when the other account holds something that changes
-how the host claim should be read. A reference alone is a link.
+how the host claim should be read. The host's explanation retains any
+condition essential to its own claim. A link suffices when a reader only
+needs a reference.
 
 The host account owns this reading. A Facet MUST NOT redefine its targets or
 imply their author's endorsement. It transfers no ownership and creates no
@@ -108,9 +120,11 @@ offer review requirements a project may adopt.
 
 ## Reading
 
-Route selects a starting level and returns a reading path: the claims above,
-the selected explanation, its developments, the Facets that bear on it, its
-sources and its uncertainty. Search proposes matches; identity and relevance
+From the Base, a reader can follow the titles down a branch to the
+detail a task needs. A reader who enters at that detail can recover the
+same path. Route returns the claims above the selection, the selected
+explanation, its developments, the Facets that bear on it, its sources
+and its uncertainty. Search proposes matches. Identity and relevance
 require comparison of meaning. A missing match or a missing authored
 connection does not establish absence. A compact result that stands in for an
 explanation MAY reduce repeated reading, but MUST preserve identity, standing,
@@ -124,17 +138,23 @@ MUST NOT execute authored content.
 
 ## Keeping an Atlas true
 
-An Atlas binds nothing in the project it explains, so nothing in that project
-tests it. It stays true through how it is changed and how it is read.
+An Atlas describes a project and imposes no requirements on it. The project
+can change without invalidating any Atlas file. A test can establish what
+the project does while an explanation of it goes stale.
 
 A change is prepared whole, validated whole and applied whole. A candidate
 that fails validation MUST NOT be applied. Absorb reconciles incoming material
 with the identity, ownership and meaning the Atlas already holds: it updates
 the owning explanation, adds a development, adds a Facet or a reference,
 records a conflict, or leaves the material out. Those judgments are the
-author's and MUST be stated with the change. Absorb MUST NOT rewrite a higher
-explanation merely because a detail changed, and MUST reread it. A removal
-names what goes and where its meaning now lives.
+author's and MUST be stated with the change. A removal names what goes
+and where its meaning now lives.
+
+The author MUST reread the Points above a changed Point and MUST NOT
+rewrite them merely because a detail changed. A revised finding can change
+a Facet's conclusion even when its host and targets stay in place.
+Follow that consequence to the host and check whether its claim, scope
+or uncertainty also needs revision.
 
 Structural validity, agreement with the sources and usefulness to a reader are
 distinct claims with distinct evidence. Validation establishes the first.

@@ -1,88 +1,132 @@
 # Examples
 
-Start with a question: **when can a writer trust that an offline note is saved, and
-what does that say about other devices?** `offline-notes/` answers it in two
-Trees, six Points and two Facets, with every source reference stamped. The
-notes app, its brief and its trial are fictional. They are there to show how
-meaning, decisions, evidence and uncertainty stay connected.
-
-The example follows [Explanatory perspectives](offline-notes/style.md): Product
-experience and Storage and delivery each own their claims about the same notes,
-and the Atlas carries the main arguments. [The same material in six
-Styles](styles.md) compares it with the other curated Styles.
+[Offline Notes](#offline-notes) follows a promise about saved work to
+the limits of a single trial. [Eastbank Library](#eastbank-library)
+brings several records together to establish which dates a manager
+can announce. Both projects and all their evidence are fictional.
 
 ## Open the example
 
-From a source checkout, with dependencies installed:
+In a source checkout with dependencies installed, run one of these commands.
 
 ```sh
 pnpm atlas open examples/offline-notes
+pnpm atlas open examples/library-hours
 ```
 
-From an installed package, open the copy inside it. Reading writes nothing, so
-the package stays as it was:
+For a global installation, open the example in the package.
 
 ```sh
 atlas open "$(npm root --global)/@methodologies/atlas/examples/offline-notes"
 ```
 
 For a project-local installation, use
-`npx atlas open node_modules/@methodologies/atlas/examples/offline-notes`. The Portal
-opens in your browser; keep the terminal running, and stop it with `Ctrl+C`.
+`npx atlas open node_modules/@methodologies/atlas/examples/offline-notes`.
+Substitute `library-hours` for `offline-notes` to open Eastbank. The Portal
+opens in your browser. Stop the server with `Ctrl+C`.
 
-## Follow the answer
+## Offline Notes
 
-1. On home, under **Product experience**, open the top Point, **Writers can keep
-   working on notes when the connection drops**. Its prose links to **Offline work
-   stays on the current device**; follow it.
-2. Read that Point's **Uncertainty**: only one normal restart has been observed.
-   In the margin, under **Facets seen from Storage and delivery**, open **The
-   offline promise rests on one normal restart** with its `▸`. It opens under the
-   Point as a panel, a Facet: what the other Tree means for this one.
-3. In the panel's margin, under **In Storage and delivery**, open **One trial
-   reopened an offline note after a normal restart**. It opens inside the panel.
-   It is an Observation, dated 20 September 2026, and its uncertainty keeps the
-   untested cases. Open **2 sources**: the trial's conditions and its
-   limits, each a section of `sources/trial.md`. Read that file: it supports a
-   narrow result, not crash recovery or delivery.
-4. Press `/` and search for `receipt`. Go to **Delivery is reported only after the
-   server acknowledges the same revision**. The line above the title says
-   **Decision · selected**: the rule was chosen, which does not mean it was built.
-   This Point is where the Atlas states what a receipt establishes.
-5. In its margin, under **Referred to by**, open **The delivery wording depends on
-   the receipt rule**. Its margin names the Point it is said of, **A note is
-   “Saved on this device” until a server receipt makes it “Sent for sync”**. Go
-   there to see why the two wordings mean different things.
+The team wants writers to keep working without a connection. It has
+selected separate labels for a local save and for server acceptance.
+The only trial took place entirely offline.
 
-The answer takes both Trees. A local save, a normal-restart observation and a
-server receipt each establish something different. The Facets say what one Tree
-means for the other; the sources show the basis. **Outline**, at the top of every
-page, shows both Trees whole when you want to jump, and **?** beside the search
-field explains these words and the marks.
+### Follow the answer
+
+1. In **Product experience**, open [Writers need to keep working when
+   the connection drops](offline-notes/trees/product/points/purpose.md).
+   Follow the link to [A saved note should reopen offline after a normal
+   close](offline-notes/trees/product/points/offline.md).
+2. Under **Facets seen from Storage and delivery**, open [The offline
+   promise rests on one normal restart](offline-notes/trees/product/facets/local-limit.md).
+   This is Product’s interpretation of a result that Storage and delivery
+   owns.
+3. In that panel’s margin, follow the [Observation](offline-notes/trees/architecture/points/local.md).
+   Open **2 sources**. The first cites the [whole trial](offline-notes/sources/trial.md),
+   including the date in its heading. The second leads directly to
+   [Limits](offline-notes/sources/trial.md#limits), including the forced
+   close the trial never tested.
+4. Press `/` and search for `receipt`. Open [A receipt confirms server
+   acceptance of one revision](offline-notes/trees/architecture/points/sync.md).
+   **Decision · selected** tells you the team chose this rule. Its
+   implementation still needs evidence.
+5. Under **Referred to by**, open [The delivery wording depends on the
+   receipt rule](offline-notes/trees/product/facets/delivery.md).
+   Follow it to the [wording decision](offline-notes/trees/product/points/promise.md).
+   A receipt for yesterday’s edit says nothing about today’s.
+
+## Eastbank Library
+
+The board selected four trial evenings. On 18 June, the manager has
+enough evidence to announce just one.
+
+1. In **Evening hours**, open [As of 18 June 2026, Eastbank can announce
+   only 1 July](library-hours/trees/programme/points/visitors.md). Read
+   the [board’s rule](library-hours/sources/minutes.md#announcements).
+   It requires written confirmation of the room and two trained staff
+   for the entire evening.
+2. Follow the link to the [coverage table](library-hours/trees/operations/points/coverage.md).
+   Compare the [staffing record](library-hours/sources/staff.md) and
+   [room confirmation](library-hours/sources/room.md). On 8 July, a second
+   person starting at 18:30 would still leave half an hour uncovered.
+   On 15 July, staffing is sufficient but a class has the room from 19:00.
+3. Open the [Facet on announcements](library-hours/trees/programme/facets/notice.md).
+   It explains the consequence for a notice that may already be in print.
+   A change to either confirmation requires another look at that date.
+4. Read the [survey finding](library-hours/trees/programme/points/preference.md)
+   beside the [draft notice](library-hours/sources/notice.md). The 75%
+   figure describes the 80 visitors who answered one question. It gives
+   no estimate of attendance or of preference among all residents.
+
+To work through a change in staffing, [absorb the coordinator’s amendment](../docs/how-to/absorb-material.md).
 
 ## Try a change on your own copy
 
-Copy the example first, so the shipped one stays as it is:
+Copy Offline Notes from the source checkout. In the copy, change only
+the date in the first line of `sources/trial.md` from `2026-09-20` to
+`2026-09-21`. For this exercise, treat the new date as a correction.
 
 ```sh
 cp -R examples/offline-notes my-notes
-atlas --root my-notes candidate
 ```
 
-Edit a Point in `my-notes/.atlas-candidate/`, then validate the copy and prepare
-the change:
+After editing the date, run the following commands.
 
 ```sh
-atlas --root my-notes validate --from .atlas-candidate
-atlas --root my-notes prepare --from .atlas-candidate --reason "Say what you changed and why."
-atlas open my-notes
+pnpm atlas --root my-notes stale --full
+pnpm atlas --root my-notes candidate
 ```
 
-The Portal lists the draft under **Proposed changes**. Its page shows what differs,
-what else to read, and the command that applies it. Then edit a section of
-`my-notes/sources/brief.md` and run `atlas --root my-notes stale`: the Points that
-cite that section, and the two that cite the whole brief, are listed as
-`changed`, and the Portal marks the source "changed since this was checked" on
-their pages. Points that cite other sections stay current. [Ask your agent for a
-change](../docs/how-to/ask-for-a-change.md) and [Keep an Atlas true as the
-project changes](../docs/how-to/keep-it-true.md) give the same path step by step.
+The Observation’s whole-file reference now reads `changed`. Its separate
+reference to **Limits** stays `current`, as does the Facet’s reference to
+that section. Read both explanations. Only the Observation needs a new date.
+
+In `my-notes/.atlas-candidate/trees/architecture/points/local.md`,
+correct both `observedAt` and the date in the prose. Leave the trial’s
+conditions and findings intact. Validate the copy and check that
+`ignored` is empty before preparing the draft.
+
+```sh
+pnpm atlas --root my-notes validate --from .atlas-candidate
+pnpm atlas --root my-notes prepare --from .atlas-candidate --reason "Correct the trial date in the observation and its explanation."
+pnpm atlas open my-notes
+```
+
+Under **Proposed changes**, review the new date in both places and the
+records that rely on the trial. The draft page gives the command to apply
+that revision. Use `pnpm atlas` in place of `atlas` in the checkout.
+Then [stamp the evidence you checked](../docs/how-to/keep-it-true.md#stamp-what-was-read)
+with `pnpm atlas --root my-notes stamp --point local-persistence`. Review and
+apply that draft as well. A final `pnpm atlas --root my-notes stale` should
+show 13 current references.
+
+## Choose a Style
+
+[Offline Notes](offline-notes/style.md) and [Eastbank Library](library-hours/style.md)
+both use Field guide. One follows an edit from a device to the server.
+The other combines room bookings and staffing into a decision about
+which evenings to announce.
+
+[One receipt, two ways into the project](styles.md) compares Field guide
+and Technical reference on the same material. The [worked reference](technical-reference.md)
+shows how to write a rule for someone arriving directly at an operation.

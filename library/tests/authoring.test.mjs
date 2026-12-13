@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import path from 'node:path';
-import { promises as fs } from 'node:fs';
+import { existsSync, promises as fs } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
@@ -341,6 +341,51 @@ test('a recovery that leaves the Atlas unreadable whole does not say the baselin
   assert.equal((await openAtlas(root)).status, 'ready');
   assert.equal(await applyBlocker(root), null);
   assert.equal((await applyDraft(root, draft.id, { expectedRevision: draft.revision })).status, 'complete');
+});
+
+test('when the draft cannot be removed after apply, both it and the completed journal remain', async t => {
+  const root = await fixture(t);
+  const draft = await saveDraft(root, { plan: edit(await openAtlas(root)) });
+  const { directory } = await resolveState(root);
+  const file = path.join(directory, 'drafts', draft.id + '.json');
+  const unlink = fs.unlink;
+  t.mock.method(fs, 'unlink', async filename => {
+    if (filename === file) throw new Error('Injected draft removal failure');
+    return unlink(filename);
+  });
+  const result = await applyDraft(root, draft.id, { expectedRevision: draft.revision });
+  t.mock.restoreAll();
+  assert.deepEqual([result.status, result.draft], ['complete', 'kept']);
+  assert.equal((await loadDraft(root, draft.id)).revision, draft.revision);
+  assert.deepEqual((await listTransactions(root)).transactions.map(item => [item.id, item.phase]), [[result.transaction, 'complete']]);
+  assert.equal(await applyBlocker(root), null);
+});
+
+test('a failed directory sync after draft removal leaves the completed journal and reports the draft gone', async t => {
+  const root = await fixture(t);
+  const draft = await saveDraft(root, { plan: edit(await openAtlas(root)) });
+  const { directory } = await resolveState(root);
+  const drafts = path.join(directory, 'drafts');
+  const file = path.join(drafts, draft.id + '.json');
+  const open = fs.open;
+  let failed = false;
+  t.mock.method(fs, 'open', async (filename, ...args) => {
+    const handle = await open(filename, ...args);
+    if (filename === drafts && !failed && !existsSync(file)) {
+      t.mock.method(handle, 'sync', async () => {
+        failed = true;
+        throw new Error('Injected directory sync failure');
+      });
+    }
+    return handle;
+  });
+  const result = await applyDraft(root, draft.id, { expectedRevision: draft.revision });
+  t.mock.restoreAll();
+  assert.ok(failed);
+  assert.deepEqual([result.status, result.draft], ['complete', 'removed']);
+  await assert.rejects(loadDraft(root, draft.id), { code: 'NOT_FOUND' });
+  assert.deepEqual((await listTransactions(root)).transactions.map(item => [item.id, item.phase]), [[result.transaction, 'complete']]);
+  assert.equal(await applyBlocker(root), null);
 });
 
 test('a completed journal that cannot be removed stays complete, and later applies pass it', async t => {
@@ -857,7 +902,7 @@ test('dead writer locks before preparation or after completion do not strand an 
 test('empty initialization and invalid-source repair use prepared changes', async t => {
   const root = await fixture(t, true);
   const empty = await openAtlas(root);
-  const plan = prepareInitialization(empty, { id: 'empty', title: 'Empty Atlas', styleId: 'explanatory-subjects' });
+  const plan = prepareInitialization(empty, { id: 'empty', title: 'Empty Atlas', styleId: 'technical-reference' });
   assert.equal(plan.status, 'ready');
   assert.equal((await applyPlan(root, plan)).status, 'complete');
   await fs.writeFile(path.join(root, 'atlas.json'), '{broken');
@@ -871,19 +916,40 @@ test('empty initialization and invalid-source repair use prepared changes', asyn
 test('initialization writes an atlas/1.2 manifest and the chosen Style as style.md', async t => {
   const root = await fixture(t, true);
   const empty = await openAtlas(root);
-  const plan = prepareInitialization(empty, { id: 'new', title: 'New', styleId: 'concise-subjects' });
+  const plan = prepareInitialization(empty, { id: 'new', title: 'New', styleId: 'field-guide' });
   assert.equal(plan.status, 'ready', JSON.stringify(plan.validation.diagnostics));
   assert.equal(plan.reason, 'Initialize Atlas with its selected Style');
   assert.deepEqual(plan.changes, [
     { path: 'atlas.json', before: null, after: '{\n  "format": "atlas/1.2",\n  "id": "new",\n  "title": "New",\n  "trees": []\n}\n' },
-    { path: 'style.md', before: null, after: getStyle('concise-subjects').content },
+    { path: 'style.md', before: null, after: getStyle('field-guide').content },
   ]);
-  assert.deepEqual(plan.candidate.atlas.style, { title: 'Concise subjects', body: getStyle('concise-subjects').body, path: 'style.md' });
+  assert.deepEqual(plan.candidate.atlas.style, { title: 'Field guide', body: getStyle('field-guide').body, path: 'style.md' });
   assert.equal((await applyPlan(root, plan)).status, 'complete');
   const adopted = await openAtlas(root);
   assert.equal(adopted.status, 'ready');
-  assert.equal(await fs.readFile(path.join(root, 'style.md'), 'utf8'), await fs.readFile(path.join(repo, 'styles/concise-subjects.md'), 'utf8'));
-  assert.throws(() => prepareInitialization(adopted, { id: 'again', title: 'Again', styleId: 'concise-subjects' }), { code: 'ALREADY_EXISTS' });
+  assert.equal(await fs.readFile(path.join(root, 'style.md'), 'utf8'), await fs.readFile(path.join(repo, 'styles/field-guide.md'), 'utf8'));
+  assert.throws(() => prepareInitialization(adopted, { id: 'again', title: 'Again', styleId: 'technical-reference' }), { code: 'ALREADY_EXISTS' });
+});
+
+test('an Atlas keeps its own conventions under a curated title, and a new Atlas still gets the curated text', async t => {
+  const root = await fixture(t, true);
+  const style = getStyle('field-guide');
+  const initial = prepareInitialization(await openAtlas(root), { id: 'notes', title: 'Notes', styleId: style.id });
+  assert.equal((await applyPlan(root, initial)).status, 'complete');
+  const adopted = await openAtlas(root);
+  const local = style.content + '\n## Local conventions\n\nName the device used for each trial.\n';
+  const revision = prepareChange(adopted, { reason: 'Identify the device in trial reports.', changes: [{ path: 'style.md', content: local }] });
+  assert.deepEqual(revision.changes, [{ path: 'style.md', before: style.content, after: local }]);
+  assert.equal((await applyPlan(root, revision)).status, 'complete');
+  const reopened = await openAtlas(root);
+  assert.notEqual(reopened.identity, adopted.identity);
+  assert.equal(reopened.atlas.style.title, style.title);
+  assert.ok(reopened.atlas.style.body.endsWith('Name the device used for each trial.'));
+  assert.equal(reopened.files.find(file => file.path === 'style.md').content, local);
+  const otherRoot = await fixture(t, true);
+  const other = prepareInitialization(await openAtlas(otherRoot), { id: 'other', title: 'Other', styleId: style.id });
+  assert.equal(other.changes.find(change => change.path === 'style.md').after, style.content);
+  assert.equal(await fs.readFile(path.join(root, 'style.md'), 'utf8'), local);
 });
 
 test('initialization takes the caller\'s choice of one curated Style ID or one complete custom Style, and never chooses for them', async t => {
@@ -904,7 +970,7 @@ test('initialization takes the caller\'s choice of one curated Style ID or one c
   for (const selection of [
     ...['', '   ', null, false, 0, 'unknown-style'].map(styleId => ({ styleId })),
     ...['', '   ', null, false, 0].map(styleContent => ({ styleContent })),
-    { styleId: 'concise-subjects', styleContent: custom },
+    { styleId: 'field-guide', styleContent: custom },
   ]) assert.throws(() => initialize(selection), { code: 'INVALID_REQUEST' }, JSON.stringify(selection));
   const headed = initialize({ styleContent: `---\n{"id":"custom","revision":"1"}\n---\n${custom}` });
   assert.deepEqual([headed.status, headed.validation.diagnostics.map(item => item.code)], ['invalid', ['MARKDOWN_HEADER']]);
@@ -915,7 +981,7 @@ test('initialization takes the caller\'s choice of one curated Style ID or one c
 test('initialization refuses to replace a style.md that was already in the directory', async t => {
   const root = await fixture(t, true);
   await fs.writeFile(path.join(root, 'style.md'), '# Someone else\'s file\n\nNot an Atlas Style.\n');
-  const plan = prepareInitialization(await openAtlas(root), { id: 'new', title: 'New', styleId: 'concise-synthesis' });
+  const plan = prepareInitialization(await openAtlas(root), { id: 'new', title: 'New', styleId: 'technical-reference' });
   assert.equal(plan.changes[1].before, null);
   await assert.rejects(applyPlan(root, plan), { code: 'STALE' });
   assert.equal(await fs.readFile(path.join(root, 'style.md'), 'utf8'), '# Someone else\'s file\n\nNot an Atlas Style.\n');
@@ -924,8 +990,8 @@ test('initialization refuses to replace a style.md that was already in the direc
 
 test('where no Atlas exists the manifest and the Style are written together; once it exists, its Style changes alone', async t => {
   const root = await fixture(t, true);
-  const manifest = '{\n  "format": "atlas/1.2",\n  "id": "new",\n  "title": "New",\n  "trees": []\n}\n', policy = getStyle('concise-subjects').content;
-  const initial = prepareInitialization(await openAtlas(root), { id: 'new', title: 'New', styleId: 'concise-subjects' });
+  const manifest = '{\n  "format": "atlas/1.2",\n  "id": "new",\n  "title": "New",\n  "trees": []\n}\n', policy = getStyle('field-guide').content;
+  const initial = prepareInitialization(await openAtlas(root), { id: 'new', title: 'New', styleId: 'field-guide' });
   assert.deepEqual([initial.status, initial.validation.diagnostics, initial.changes.map(change => change.path)], ['ready', [], ['atlas.json', 'style.md']]);
   // Even over a style.md that was already in the directory, when the caller's change says so: there was no Atlas whose Style it could be.
   await fs.writeFile(path.join(root, 'style.md'), '# An earlier file\n\nNot yet an Atlas.\n');

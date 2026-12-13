@@ -1,55 +1,69 @@
 # Change the Style
 
-Use this guide when the Atlas's Trees or depth no longer fit.
+Use this guide to change what each Tree covers, how much it explains or
+which writing conventions authors follow.
 
-The Style is the file `style.md` at the Atlas's root. It says which accounts
-the Atlas keeps and what each owns, and how much of the argument the Atlas
-carries apart from its sources. Changing it is the owner's decision, made as
-a change of its own ([Style and Checks](../../spec/SPEC.md#style-and-checks)).
-Why is in [Styles](../explanation/styles.md).
+The [owner decides](../../spec/SPEC.md#style-and-checks) whether to
+change the [Style](../explanation/styles.md). This example changes an Atlas
+from Field guide to Technical reference.
 
 ## Choose the new Style
 
-Read the Style the Atlas has now, with `ATLAS` the Atlas's directory:
+Read the Atlas's own `style.md`, including any local conventions. Replace
+`ATLAS` with the Atlas's directory. From a
+[source checkout](install.md#from-the-source-checkout), run `pnpm atlas`
+from the repository root wherever you see `atlas`.
 
 ```sh
 atlas --root ATLAS inspect style
 ```
 
 ```text
-    "title": "Explanatory perspectives",
+    "title": "Field guide",
 ```
 
-From a source checkout the command is `pnpm atlas`, run from the repository
-root ([Install Atlas](install.md#from-the-source-checkout)).
-
-List the curated Styles, and print the one you are considering:
+Compare the [two starting Styles](../../examples/styles.md) and read the
+definition you want to use.
 
 ```sh
 atlas styles
-atlas styles show concise-perspectives
+atlas styles show technical-reference
 ```
 
-The [catalogue](../../styles/README.md) explains the two choices they
-combine, accounts and depth, and the
-[worked comparison](../../examples/styles.md) applies all six to the same
-material. A Style of your own is a Markdown file with one H1 title and a body
-that states the policy ([Style](../../spec/spec/FORMAT.md#style)).
+For [Field guide](../../styles/field-guide.md), use `field-guide`
+in place of `technical-reference`. You can also supply a
+[complete Style](../../spec/spec/FORMAT.md#style) of your own.
+
+Review the consequences with the owner before applying a change. For
+Technical reference, open a Point about an operation directly. Identify
+any prerequisites, results or refusals a reader would have to find
+elsewhere. The [worked reference](../../examples/technical-reference.md)
+shows how to make a rule usable on its own.
 
 ## Prepare it as a change of its own
 
-Write the new `style.md` into a fresh candidate, check it and prepare it,
-with nothing else changed. Ask your agent to do it, or run:
+Save any unfinished edits outside `.atlas-candidate/` first. The
+[`candidate` command](../reference/cli.md#candidate) replaces that folder.
 
 ```sh
 atlas --root ATLAS candidate
-atlas styles show concise-perspectives > ATLAS/.atlas-candidate/style.md
-atlas --root ATLAS validate --from .atlas-candidate
-atlas --root ATLAS prepare --from .atlas-candidate --reason "Adopt Concise perspectives: keep each claim and its essential reason, and send readers to the sources for the extended argument."
 ```
 
-For a Style of your own, copy its file to `ATLAS/.atlas-candidate/style.md`
-instead. `validate` lists `style.md` alone under `changes`:
+For a custom Style, edit `ATLAS/.atlas-candidate/style.md` or copy your
+own file there. To start from Technical reference, use this command.
+
+```sh
+atlas styles show technical-reference > ATLAS/.atlas-candidate/style.md
+```
+
+Keep any local conventions you still need in the proposed Style.
+Leave the other records unchanged and validate the candidate.
+
+```sh
+atlas --root ATLAS validate --from .atlas-candidate
+```
+
+Check that `status` is `ready` and only `style.md` appears under `changes`.
 
 ```text
   "changes": [
@@ -60,28 +74,27 @@ instead. `validate` lists `style.md` alone under `changes`:
   ],
 ```
 
-If the candidate changes any other file as well, the change is invalid, with
-this diagnostic:
+If you see `STYLE_CHANGE_ALONE`, set the other edits aside and validate
+again. A change to a valid Style must stand alone. A missing or invalid
+`style.md` [can be repaired alongside other records](../reference/changes.md#the-style-changes-alone).
 
-```text
-      "code": "STYLE_CHANGE_ALONE",
-      "path": "style.md",
-      "message": "A change that alters the Style alters no other file. Prepare the Style change and the other changes separately."
+Prepare the draft with your reason.
+
+```sh
+atlas --root ATLAS prepare --from .atlas-candidate --reason "Adopt Technical reference so readers can check prerequisites and refusals at each operation."
 ```
 
-`prepare` still saves such a draft, so it can be read, and exits with 1. Its
-page in the Portal says "Invalid: it cannot be applied as it stands", and
-`apply` refuses it with `INVALID_CANDIDATE`. Delete it with
-`atlas --root ATLAS drafts delete ID --revision REV`, run `candidate` again,
-and write the Style alone. When the current `style.md` does not validate, it
-may be repaired together with other files
-([The Style changes alone](../reference/changes.md#the-style-changes-alone)).
+If you prepare a draft with `STYLE_CHANGE_ALONE`, `prepare` saves it
+as invalid and exits with 1. The Portal marks it invalid and `apply`
+refuses it with `INVALID_CANDIDATE`. Use
+`atlas --root ATLAS drafts delete ID --revision REV` to discard that
+draft, then prepare the changes separately.
 
-Read the draft in the Portal ([Ask your agent for a change](ask-for-a-change.md#read-the-proposed-change)).
-Under "What differs", "How this Atlas is written" names the new Style's title,
-marked "changed". Its page shows the new text, with each part that differs
-marked and the earlier text behind "Before". Apply it with the draft's ID and
-revision:
+[Read the draft in the Portal](ask-for-a-change.md#read-the-proposed-change).
+Under “How this Atlas is written”, open the Style's title and compare
+the proposed text with “Before”. Once the owner authorizes the reviewed
+revision and all applicable required Checks pass, apply it with the
+draft's ID and revision.
 
 ```sh
 atlas --root ATLAS apply ID --revision REV
@@ -93,19 +106,11 @@ atlas --root ATLAS apply ID --revision REV
 
 ## Bring the Atlas into line
 
-Applying the Style rewrites no Point. The Atlas still says what it said, in
-the shape the old Style gave it. Ask your agent to read each Tree against the
-new Style and to propose the changes it calls for, as later changes of their
-own. Each is prepared, read and applied as in
-[Ask your agent for a change](ask-for-a-change.md). With `style.md` out of
-them, `STYLE_CHANGE_ALONE` no longer applies; every other rule of validation
-still does. Under Concise
-perspectives, for example, a Point keeps its claim, its essential reason and
-the qualifications that limit it, and names the place in a source that holds
-the rest.
+Run `atlas --root ATLAS inspect style` again. Check the title and body,
+including the local conventions you kept.
 
-Ask for one change per Tree or per concern, so that each reads on its own and
-you can see it follows the new Style.
-
-`atlas --root ATLAS inspect style` prints the new title, and each change that
-follows it is read against the new Style.
+Applying the Style leaves the Trees, Points and Facets untouched.
+[Ask your agent](ask-for-a-change.md) to review each Tree against the
+new Style and propose any edits in separate drafts. For Technical
+reference, reopen each revised operation directly and check that the
+reader can tell when to proceed and what result to inspect.

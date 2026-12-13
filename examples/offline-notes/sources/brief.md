@@ -13,9 +13,9 @@ that saved work available without reconnecting.
 ## Save and delivery states
 
 The selected wording is **Saved on this device** after local persistence. After
-reconnection, synchronization retries pending changes. A server receipt for the
-same revision permits **Sent for sync**. A receipt confirms server acceptance;
-it does not establish that every other device has downloaded that revision.
+reconnection, synchronization retries pending changes. Use **Sent for sync**
+only after a server receipt for the same revision. The receipt confirms
+server acceptance. Other devices may still need to download that revision.
 
 This distinction prevents a writer from treating a local save as a backup on
 another device. Unsaved work, pending delivery and failed delivery must remain

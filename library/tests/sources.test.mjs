@@ -49,6 +49,23 @@ async function fixture(t, stamps) {
 }
 const current = { 'docs/design.md#storage': sha(storage), 'docs/design.md': sha(design), 'data/trace.bin': sha(trace), 'docs/missing.md': 'a'.repeat(64), '../outside.md': sha('Kept beside the Atlas.\n') };
 
+test('the trial citation covers the date in its heading, even if neither section changes', async t => {
+  const root = await tempDirectory('atlas-trial-');
+  t.after(() => fs.rm(root, { recursive: true, force: true }));
+  await fs.cp(new URL('../../examples/offline-notes/', import.meta.url), root, { recursive: true });
+  const view = await openAtlas(root);
+  const first = await staleSources(view);
+  assert.equal(first.counts.current, first.counts.references);
+  const file = path.join(root, 'sources/trial.md');
+  const trial = await fs.readFile(file, 'utf8');
+  const corrected = trial.replace('2026-09-20', '2026-09-21');
+  assert.notEqual(corrected, trial);
+  await fs.writeFile(file, corrected);
+  const later = await staleSources(view);
+  assert.deepEqual(later.references.filter(item => item.status === 'changed').map(item => item.from.id), ['local-persistence']);
+  assert.equal(later.counts.current, first.counts.current - 1);
+});
+
 test('a fragment into a local Markdown file cites the section of the heading it names, or nothing; every other reference cites the whole file', () => {
   const whole = { scope: 'file', start: 0, end: Buffer.byteLength(design), bytes: Buffer.byteLength(design), sha256: sha(design) };
   assert.deepEqual(citedMaterial('docs/design.md', design), whole);
@@ -202,6 +219,33 @@ test('the stale report gives every reference one status', async t => {
   assert.equal(inside.summary[2].citers[1].on, 'offline');
   assert.equal(inside.references[0].reason, 'The cited material differs from the stamp.');
   assert.equal(stamped.identity, validateFiles(authored(current), { root }).identity);
+});
+
+test('the stale summary distinguishes inaccessible unstamped references from those it could check', async t => {
+  const { view, directory } = await fixture(t);
+  const summary = options => staleSources(view, { references: false, ...options });
+  const warning = report => report.limits.find(line => /unstamped local references? could not be read/.test(line));
+  const blocked = await summary({ allowedRoots: [] });
+  assert.match(warning(blocked), /^6 unstamped local references could not be read/);
+  assert.deepEqual([blocked.counts.denied, blocked.counts.unstamped, blocked.bounds.unread], [0, 6, 0]);
+  assert.equal(blocked.references, undefined);
+  assert.deepEqual(blocked.summary, []);
+
+  // The Point and Facet cite the same section. Both references count, even on a one-entry page.
+  const records = [{ point: 'purpose' }, { tree: 'product', facet: 'reading' }];
+  const first = await staleSources(view, { allowedRoots: [], records, limit: 1 });
+  assert.match(warning(first), /^2 unstamped local references could not be read/);
+  assert.equal(first.references[0].code, 'SOURCE_DENIED');
+  const next = await staleSources(view, { allowedRoots: [], ...first.bounds.next });
+  assert.equal(warning(next), warning(first));
+  assert.equal(next.references[0].status, 'remote');
+
+  const local = await summary({});
+  assert.match(warning(local), /^1 unstamped local reference could not be read/);
+  assert.equal(local.counts.missing, 1);
+  const granted = await summary({ allowedRoots: [directory] });
+  assert.deepEqual(granted.counts, local.counts);
+  assert.equal(warning(granted), undefined);
 });
 
 test('a reference to a file that is not there is missing whether or not it is stamped', async t => {

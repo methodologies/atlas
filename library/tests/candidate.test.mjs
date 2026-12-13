@@ -509,10 +509,13 @@ test('a candidate lies outside the Atlas and private state, and is a real direct
   await assert.rejects(prepareFromCandidate(path.join(directory, 'absent-atlas'), candidate, { reason: 'No Atlas root.' }), { code: 'ENOENT' });
 });
 
-test('a plain copy of an Atlas folder is a candidate: the example with its sources', async t => {
+test('a plain copy of each example keeps sources outside the proposed change', async t => {
   const directory = await tempDirectory('atlas-candidate-');
   t.after(() => fs.rm(directory, { recursive: true, force: true }));
-  for (const [folder, extra, point] of [['examples/offline-notes', 'sources/brief.md', 'trees/product/points/promise.md']]) {
+  for (const [folder, extra, point] of [
+    ['examples/offline-notes', 'sources/brief.md', 'trees/product/points/promise.md'],
+    ['examples/library-hours', 'sources/staff.md', 'trees/operations/points/coverage.md'],
+  ]) {
     const root = path.join(repo, folder), copy = path.join(directory, path.basename(folder));
     const before = await openAtlas(root);
     assert.equal(before.status, 'ready', JSON.stringify(before.diagnostics));

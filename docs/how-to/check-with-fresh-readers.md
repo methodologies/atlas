@@ -1,159 +1,192 @@
 # Check an Atlas with fresh readers
 
-Use this guide before you rely on an Atlas, or after a large change.
-
-Validation shows that an Atlas is well formed. Whether it answers a reader's
-questions is shown only by readers who have the Atlas and nothing else, and
-not by its author ([Keeping an Atlas true](../explanation/keeping-it-true.md)).
-A fresh reader is an agent, or a person, that was not there when the Atlas
-was written. The guide your agent is handed names the readers and what each
-one does ([Keep it true](../../spec/OPERATING.md#keep-it-true)); this
-guide sets up and runs a round of question readers.
+Use this guide before you rely on an Atlas or after a large change.
 
 ## Keep a list of questions
 
-Write down the questions the Atlas is kept to answer, as a reader would ask
-them, each with the Points you expect to answer it. Atlas reads no such list
-and sets no place or form for it, so where you keep it is your choice.
+Before searching, write each question in a reader’s words. List the
+expected Points and the conditions that would change the reader’s next
+step. Keep this answer key outside the reader’s reach, for example in
+`atlas-questions.md` beside the Atlas folder.
 
-Keep it as a Markdown file in the project, beside the Atlas's directory and not
-inside it, such as `PROJECT/atlas-questions.md`, `PROJECT` being the project's
-directory:
+For [Offline Notes](../../examples/README.md#offline-notes), start with
+a writer’s question.
 
-```markdown
-# Questions the Atlas is kept to answer
+> When can the app on my laptop say “Sent for sync”? Does that mean my phone has the edit?
 
-## When can a writer trust that an offline note is saved, and what does that say about other devices?
-
-Expected Points: offline-work, delivery-promise, sync-policy, local-persistence.
-```
-
-The expected Points are the answers, so a reader must not see them. A reader
-whose session holds only the Atlas's directory cannot read a file outside it,
-and the Portal shows no file the Atlas does not cite. Inside the Atlas's
-directory the file would not be out of reach: that directory is always
-granted, so `read-source` reads any file in it. Give the file to the agent
-that keeps the Atlas, which needs it to verify the Check below.
+In the key, name `delivery-promise` and `sync-policy`. The
+[selected rule](../../examples/offline-notes/sources/brief.md#save-and-delivery-states)
+requires a server receipt for that edit. The phone may still need to
+download it. Implementation remains unverified.
 
 ## Adopt the Checks
 
-A Check states a requirement that changes to the Atlas must meet, how a
-reviewer verifies it and what failure means. Atlas ships six
-([Shipped Checks](../../checks/README.md)); two serve this guide.
-`reader-questions` requires that readers with only the Atlas can answer the
-questions on your list, and `evidence-review` that changed statements agree
-with their sources.
+You can run a round without adopting a Check. To require
+[both reviews](../explanation/keeping-it-true.md#checks) on future changes,
+adopt the [shipped Checks](../../checks/README.md)
+`reader-questions` and `evidence-review`.
 
-A Check is adopted by copying its file into the Atlas's `.checks/` directory,
-in a prepared change like any other. Ask your agent to adopt it, or run, with
-`ATLAS` the Atlas's directory:
+Replace `ATLAS` with the Atlas directory. For a global npm installation,
+locate the Checks first.
+
+```sh
+CHECKS="$(npm root --global)/@methodologies/atlas/checks"
+```
+
+For a project installation, omit `--global` and use `npx atlas`. From
+the [source checkout](install.md#from-the-source-checkout), run
+`CHECKS=checks` in the repository root and use
+`node apps/cli/src/cli.mjs` in place of `atlas`.
+
+Save any edits in `ATLAS/.atlas-candidate` first. The next command replaces
+that folder. For an Atlas with neither Check, prepare the two together.
 
 ```sh
 atlas --root ATLAS candidate
 mkdir -p ATLAS/.atlas-candidate/.checks
-cp "$(npm root --global)/@methodologies/atlas/checks/reader-questions.md" ATLAS/.atlas-candidate/.checks/
+cp "$CHECKS/reader-questions.md" "$CHECKS/evidence-review.md" ATLAS/.atlas-candidate/.checks/
 atlas --root ATLAS validate --from .atlas-candidate
-atlas --root ATLAS prepare --from .atlas-candidate --reason "Adopt the shipped Check reader-questions."
 ```
 
-With Atlas installed in one project, run the commands there with `npx atlas`
-in place of `atlas` and `"$(npm root)"` in place of
-`"$(npm root --global)"`. From a source checkout the command is `pnpm atlas`,
-run from the repository root
-([Install Atlas](install.md#from-the-source-checkout)), and the Check is
-`checks/reader-questions.md` there.
-
-The draft's page in the Portal lists the Check under "What this Atlas is held
-to", marked "new", with "Required · active" and its text. Read it and apply it
-as any other draft ([Ask your agent for a change](ask-for-a-change.md#apply-it-or-ask-again)).
-Then list the Atlas's Checks:
+When the status is `ready` and only the two intended files differ,
+save the draft and use its `id` below.
 
 ```sh
-atlas --root ATLAS inspect checks
+atlas --root ATLAS prepare --from .atlas-candidate --reason "Require reader questions and independent source review."
 ```
-
-```text
-      "id": "reader-questions",
-      "status": "active",
-      "level": "required",
-```
-
-A `required` Check must pass, by the reviewer's report, before a change is
-applied, and an `advisory` one informs that decision
-([Style and Checks](../../spec/SPEC.md#style-and-checks)). Atlas never
-runs one: the reviewer verifies it and reports the result
-([Checks](../../spec/spec/OPERATIONS.md#checks)).
 
 ## Run a round
 
-Take the questions one at a time. The Check's Verification section says what
-to do and what to report; the steps follow it.
+Decide in advance when to stop. For example, allow one round of answers
+and one retest after corrections.
 
-1. Search with the question, and see whether an expected Point is among the
-   first five results:
+### Give readers the right records
 
-   ```sh
-   echo '{"query":"When can a writer trust that an offline note is saved, and what does that say about other devices?","limit":5}' | atlas --root ATLAS search -
-   ```
+For a draft, use its ID and the same
+[private state](../reference/configuration.md#private-state) used to prepare it.
 
-   On the shipped example, `offline-work` comes first. An expected Point that
-   search does not find fails the question, whatever it says.
+```sh
+atlas --root ATLAS review ID
+```
 
-2. Give a fresh reader the Atlas and the question, and nothing else. Use a
-   new agent session, not the one that wrote the Atlas. Give it the Atlas in
-   one of two ways:
+Use a draft with `draft.status` set to `ready` and `draft.stale` set to
+`false`. Otherwise, ask for a corrected draft.
+Record `draft.revision` and `draft.candidate`. Refreshing a session on
+the live Atlas still reads the earlier text.
 
-   - The Portal: start it with `atlas open PROJECT --no-browser` and give the
-     reader the address it prints. Every page is complete without a script,
-     so an agent that fetches pages reads what a person reads.
-   - The MCP server, with only the Atlas's directory granted:
-     `atlas --root ATLAS config` prints that configuration
-     ([Connect an agent](connect-an-agent.md)).
+Use a new path outside the project for `READING`. Copy only the
+[saved candidate’s records](../reference/changes.md#plans) with Node.js.
+Without a draft, replace `atlas --root ATLAS drafts show ID --full` with
+`atlas --root ATLAS inspect --full`.
 
-   Hand a reader of the Portal this brief, with the address and the question
-   filled in; for a reader through the MCP server, name its Atlas tools in
-   place of the address:
+```sh
+atlas --root ATLAS drafts show ID --full | node -e '
+const fs = require("node:fs")
+const path = require("node:path")
+const input = JSON.parse(fs.readFileSync(0, "utf8"))
+const view = input.plan?.candidate ?? input
+if (view.status !== "ready") throw Error("The Atlas is not ready")
+const root = process.argv[1]
+fs.mkdirSync(root, { mode: 0o700 })
+for (const file of view.files) {
+  const target = path.join(root, file.path)
+  fs.mkdirSync(path.dirname(target), { recursive: true })
+  fs.writeFileSync(target, file.content, { flag: "wx" })
+}
+' READING
+```
 
-   ```text
-   You have not seen this project before. Its Atlas, an explanation of the
-   project, is served as web pages at ADDRESS. Read it there and nowhere else.
+After the copy succeeds, check it.
 
-   Answer this question from the Atlas alone:
+```sh
+atlas --root READING validate
+```
 
-   QUESTION
+Continue only if the status is `ready` and `identity` matches
+`draft.candidate`. Without a draft, compare with the identity from
+`atlas --root ATLAS validate`. Keep the copy unchanged. The identity
+covers only records, so check separately that the directory contains
+no sources, answer key or review notes.
 
-   Report:
-   1. Your answer, with the conditions and limits that the Atlas attaches to it.
-   2. The Points you used, each by its title and address.
-   3. What you looked for and could not find, or found unclear.
-   ```
+### Check the search results
 
-3. Compare the answer with the expected Points and with the sources, and
-   record the result as the Check's Failure section says: `pass`; `fail` when
-   an expected Point was not found, or the answer is wrong, drawn from outside
-   the Atlas, or misses a condition that would change what a reader does; or
-   `unable` when there is no list of questions or no reader but the author.
-   Read the Check whole with `atlas --root ATLAS inspect checks`.
+Search the copy with each question as written. Check the returned
+`identity` and record the rank of the first expected Point.
 
-On the shipped example, a fresh agent given only the Portal's address used all
-four expected Points and kept their limits: one normal restart observed, and a
-receipt that shows the server accepted a revision, not that another device has
-it. The question passes. The reader also reported that it found no statement of
-when another device receives a note.
+```sh
+echo '{"query":"When can the app on my laptop say “Sent for sync”? Does that mean my phone has the edit?","limit":5}' | atlas --root READING search -
+```
+
+At least one expected Point must appear in the first five results.
+If no title or statement changed, as with a new stamp or a repaired
+link, `reader-questions` needs only this search for the Points touched.
+
+### Check the reader’s understanding
+
+Choose a person or fresh agent who did not write the change. Give them
+only the affected questions and access to the copy. Withhold the key,
+search results and project files.
+
+For the Portal, share only the local address this command prints.
+
+```sh
+atlas --root READING open --no-browser
+```
+
+For MCP, [connect a fresh session](connect-an-agent.md) using
+`atlas --root READING config`. Grant no other directories. Limit the
+reader to `atlas_open`, `atlas_search`, `atlas_outline`, `atlas_route`
+and `atlas_inspect`. Check that `atlas_open` returns the same identity.
+
+Send this brief with the question filled in.
+
+```text
+Answer from this Atlas alone. Leave its sources and external links unopened.
+
+QUESTION
+
+Explain what follows, why and where the conclusion stops. Name each Point
+you used by ID or by title and address. Say what was missing or unclear.
+```
+
+Try two cases that differ in one condition. Ask whether the app may
+show “Sent for sync” for revision 8 with a receipt for revision 8.
+Then change only the receipt to revision 7. Only the first case
+supports the label. Neither establishes that the phone has the edit.
+
+Compare the answers with the expected Points and the sources. Score
+search and understanding separately. If `delivery-promise` ranks first
+and the reader accepts the old receipt, search passes and the answer fails.
 
 ## Act on what readers found
 
-Check each finding against the files before you act on it: readers are wrong
-too. In the example, the brief itself says a receipt does not establish that
-other devices have the revision, and the Atlas says the same. The gap is open
-in the project, not missing from the Atlas, so nothing changes.
+For [`reader-questions`](../../checks/reader-questions.md), record
+the identity, each question, the search rank, the reader’s answer and
+the Points used.
 
-For each finding that holds, ask your agent for a change in the Point that
-owns the statement ([Ask your agent for a change](ask-for-a-change.md)), then
-have the changed lines read once more. Add a question to your list when a
-reader asks one it lacks. Findings do not reach zero: decide before a round
-what ends it, and write down what you left.
+- Report `fail` if no expected Point appears in the first five, or if a
+  reader cannot answer, gives a wrong answer, uses outside material or
+  omits a condition that would change what they do.
+- Report `unable` if you lack a question list, cannot identify the
+  proposed records or have no independent reader for a required reading.
+- Report `pass` when every required search and answer passes.
 
-You have a list of questions kept outside the Atlas, the Checks that
-`atlas --root ATLAS inspect checks` lists, and for each question a reader's
-report with its result, `pass`, `fail` or `unable`, and the changes it led to.
+For [`evidence-review`](../../checks/evidence-review.md), give the
+proposed records and cited material to a separate reader who did not
+write the change. Have them check every changed statement, including
+titles and dates, and test a case the source leaves open. Trace each
+finding up to the Base and through affected Facets to their hosts.
+Record the relevant passages, revisions or stamps, and unread sources.
+Report `fail` for unsupported claims or inferences attributed to the
+source, and `unable` if the auditor or cited material is unavailable.
+
+Verify each finding against the files. Record what changed in response
+to each missed question. Add new questions to the list. When a correction
+is needed, fix the owning explanation, have the changed lines audited
+again and retest the new candidate. Give the owner each result, its
+evidence and any remaining limits.
+
+Once every applicable [required Check](../../spec/SPEC.md#style-and-checks)
+passes, [apply only the revision the owner authorized](ask-for-a-change.md#apply-it-or-ask-again).
+After adoption, `atlas --root ATLAS inspect checks` lists both Checks
+as `active` and `required`.

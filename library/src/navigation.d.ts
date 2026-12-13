@@ -5,7 +5,10 @@ import type { DirectCiters, ReferenceDiagnostic } from './references.js';
 export interface InclusionReason {
   kind: string; point?: string; tree?: string; facet?: string;
   pointDepth?: number; score?: number; explanation?: string; limit?: string;
-  points?: string[]; changes?: string[]; matches?: Array<{ field: string; term: string }>;
+  /** For an exact-source-uri reason, zero-based positions in the returned record's sources. */
+  uri?: string; sourceIndexes?: number[];
+  points?: string[]; facets?: string[]; omittedPoints?: number; omittedFacets?: number;
+  changes?: string[]; matches?: Array<{ field: string; term: string }>;
 }
 export interface ResultBound { available: number; returned: number; offset?: number }
 export interface PointReference {
@@ -41,7 +44,8 @@ export interface AbsorbInspection {
   format: 'atlas.absorb-inspection/1'; status: 'candidates' | 'no-candidates' | 'missing' | 'unavailable'; identity: string | null;
   style?: AtlasStyle; incoming: { text: string; source: Source }; terms?: string[]; candidates: PointReading[];
   owners: Array<{ tree: Tree; base: Point; reasons: InclusionReason[] }>; interpretations: FacetReading[];
-  bounds?: { limit: number; searchWindow: number; candidateWindowCount: number; searchExhaustive: boolean; owners: ResultBound; interpretations: ResultBound };
+  bounds?: { limit: number; searchWindow: number; candidateWindowCount: number; facetWindowCount: number;
+    searchExhaustive: boolean; candidates: ResultBound; owners: ResultBound; interpretations: ResultBound };
   reason?: string; diagnostics?: Diagnostic[]; limits: string[];
 }
 export function inspectAbsorb(view: AtlasView, options: AbsorbInspectionOptions): AbsorbInspection;
@@ -49,6 +53,8 @@ export interface ChangedRecord<T> { id: string; before: T | null; after: T | nul
 /** A Point as the Atlas before a change holds it. Where that Atlas does not validate, a Point its outline does not place has `ancestors` null, and one in a Tree folder whose tree.json cannot be read has `tree` null too. */
 export type EarlierPoint = Omit<Point, 'tree' | 'ancestors'> & { tree: string | null; ancestors: Point['ancestors'] | null };
 export type PointChange = 'added' | 'removed' | 'type' | 'decision-status' | 'observation-date' | 'placement' | 'title' | 'explanation' | 'sources' | 'uncertainty';
+/** Ordered Markdown destinations when links in an existing title change. */
+export interface TitleLinksChange { before: string[]; after: string[] }
 export interface ReviewRecord<T> { record: T; reasons: InclusionReason[] }
 export interface ImpactContext { points: ReviewRecord<Point>[]; trees: ReviewRecord<Tree>[]; facets: ReviewRecord<Facet>[] }
 /** What differs in atlas.json. `order` appears when the Trees both sides hold stand in another order, and gives each side's Tree IDs in manifest order. */
@@ -61,8 +67,8 @@ export type ReviewTarget ={ point: string; tree?: never; facet?: never } | { tre
 export interface ImpactReview {
   /** `unavailable` when the Atlas after the change does not validate, or the one before it was not read whole. */
   format: 'atlas.impact-review/1'; status: 'ready' | 'unavailable'; beforeIdentity: string | null; afterIdentity: string | null;
-  changedPoints?: Array<{ id: string; before: EarlierPoint | null; after: Point | null; changes: PointChange[] }>;
-  changedFacets?: ChangedRecord<Facet>[]; changedTrees?: ChangedRecord<Tree>[]; changedChecks?: ChangedRecord<Check>[];
+  changedPoints?: Array<{ id: string; before: EarlierPoint | null; after: Point | null; changes: PointChange[]; titleLinks?: TitleLinksChange }>;
+  changedFacets?: Array<ChangedRecord<Facet> & { titleLinks?: TitleLinksChange }>; changedTrees?: ChangedRecord<Tree>[]; changedChecks?: ChangedRecord<Check>[];
   /** Present on a ready review; `null` when the bytes of atlas.json are the same. */
   changedManifest?: ManifestChange | null;
   /** `before` is null where the Atlas before the change holds no Style that can be read. */

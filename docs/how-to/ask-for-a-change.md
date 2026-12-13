@@ -1,6 +1,8 @@
 # Ask your agent for a change
 
-Use this guide when the Atlas should say something new or different.
+Ask for a specific change when you know which claim needs attention.
+If you have a new source, you can also [ask your agent to absorb it](absorb-material.md)
+and let the agent find the affected explanations.
 
 You tell your agent what you want. It writes the change and prepares it as a
 draft. You read the draft and say apply. Nothing in the Atlas changes until a
@@ -17,10 +19,13 @@ Tell your agent three things:
   Atlas's Style and tells you if it belongs elsewhere.
 - The sources: the file and the section that state it.
 
-For example, on a copy of the shipped example: "The Point *Delivery is
-reported only after the server acknowledges the same revision* should say
-that a failed delivery stays visible to the writer. The brief's section *Save
-and delivery states* says so."
+On a copy of Offline Notes, ask for a clarification of the receipt rule.
+
+> In *A receipt confirms server acceptance of one revision*, explain what
+> a writer can conclude if the receipt for revision 7 arrives after they
+> have saved revision 8. Use the brief’s *Save and delivery states* section.
+> Keep the distinction between the rule we chose and the implementation
+> we have yet to verify.
 
 Your agent follows the guide it is handed
 ([Change: prepare whole, review, apply](../../spec/OPERATING.md#change-prepare-whole-review-apply)).
@@ -46,16 +51,21 @@ repository root ([Install Atlas](install.md#from-the-source-checkout)).
    atlas --root ATLAS --allow-source-root PROJECT validate --from .atlas-candidate
    ```
 
-   It looks for `"status": "ready"`, `"unreadSources": 0`, and empty
-   `linkDiagnostics` and `missingSources`, which list broken links and cited
-   files or sections that are not there. Without the grant, a source outside
-   the Atlas's directory is not read: `unreadSources` counts it, and
-   `missingSources` cannot list it.
+   Check `status`, `ignored` and `limits`. A ready candidate can still have
+   broken links or missing sources. Read `linkDiagnostics` and
+   `missingSources`. If `unreadSources` is positive, some references remain
+   unchecked. A source outside the grants can be unreadable even when
+   `missingSources` is empty.
+
+   Check every path in `ignored` before continuing. The draft carries only
+   Atlas records. Save any intended source edits separately before running
+   `candidate` again, because it replaces the copy. Read the cited material
+   to verify what it supports.
 4. It prepares the copy as a draft, with a reason that says what changed and
    why:
 
    ```sh
-   atlas --root ATLAS prepare --from .atlas-candidate --reason "Say that a failed delivery stays visible, as the brief's delivery states require."
+   atlas --root ATLAS prepare --from .atlas-candidate --reason "Show why a receipt for revision 7 cannot confirm a later edit."
    ```
 
    The draft's ID and revision head what it prints:
@@ -135,9 +145,13 @@ atlas --root ATLAS review ID
 
 ## Apply it, or ask again
 
-When the draft says what it should, apply it, with `ID` and `REV` from its
-page's "To apply" line, from `atlas --root ATLAS drafts`, or from what
-`prepare` printed:
+If the Atlas has [Checks](../explanation/keeping-it-true.md#checks), read
+the reviewer’s findings for this candidate. Every applicable required
+Check must pass. A ready draft can still have a failed Check.
+
+When you approve the wording, apply the exact revision you read. Take
+`ID` and `REV` from the reviewed page’s **To apply** line. If you ask an
+agent to apply it, give the agent that command.
 
 ```sh
 atlas --root ATLAS apply ID --revision REV
@@ -147,14 +161,20 @@ atlas --root ATLAS apply ID --revision REV
   "status": "complete",
 ```
 
-A completed apply removes the draft and says `"draft": "removed"`. When it
-says `"draft": "kept"`, as an apply that changes nothing (`"status": "noop"`)
-does, delete the draft as below. The candidate folder stays in the Atlas's
-directory until the next `candidate` replaces it; keep it out of version
-control. Or tell your agent to apply it: it runs the
-same command, or `atlas_apply` with `id` and `expectedRevision`. Either way,
-give the revision you read: any other is refused with `STALE_DRAFT`. The other
-refusals are in [`apply`](../reference/cli.md#apply).
+Read `status` first.
+
+- `complete` means the change landed. If `draft` says `kept`, delete the
+  leftover draft as shown below. Do not apply it again.
+- `noop` means there was nothing to write. You can delete the draft.
+- `interrupted` means the Atlas may hold only part of the change. Keep the
+  draft and [recover the apply](recover-an-apply.md) before trying again.
+
+The candidate folder stays in the Atlas's directory until the next
+`candidate` replaces it. Keep it out of version control. You can also ask
+your agent to apply the draft. It runs the same command, or `atlas_apply`
+with `id` and `expectedRevision`. Give the revision you read. Atlas refuses
+any other with `STALE_DRAFT`. The other refusals are in
+[`apply`](../reference/cli.md#apply).
 
 A source carries no stamp until it is stamped, and the stale report never
 calls an unstamped source changed. Once the change is applied, your agent

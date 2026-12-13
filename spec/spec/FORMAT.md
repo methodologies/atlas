@@ -236,15 +236,15 @@ receive no execution authority.
 The Style is the file `style.md` in the Atlas root. It is required: a Style
 that is absent or holds only white space is `STYLE_REQUIRED`. It is a Markdown
 record without a header. Its H1 names the Style and its body is the Atlas's
-complete policy. Its exact local bytes are authoritative: a title shared with a
-curated definition is a label, not a reference to it.
+complete policy. Its exact local bytes are authoritative. A title shared
+with a curated Style, as in this example, creates no reference to it.
 
 ```markdown
-# Subjects, briefly
+# Field guide
 
-Each Tree keeps one durable capability whole: what it is for, how it works,
-where it fails and what shows that. A Point says enough for a reader to find
-the claim, its conditions and the source that holds the detail.
+Product explains what writers can rely on. Architecture explains how
+saving and delivery work. State what each trial showed and which
+promises it leaves open. Use the exact labels writers see on screen.
 ```
 
 ### Point

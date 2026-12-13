@@ -165,6 +165,9 @@ test('stamp records what each source cites now, and stale then tells a changed s
   assert.equal(before.format, 'atlas.stale/1');
   assert.deepEqual(before.counts, { references: 4, current: 0, changed: 0, missing: 0, denied: 0, unstamped: 3, remote: 1 });
   assert.equal(before.references, undefined, 'by default the report is its counts and its summary');
+  const restricted = success(run(root, ['stale']));
+  assert.deepEqual(restricted.counts, before.counts);
+  assert.match(restricted.limits.join(' '), /3 unstamped local references could not be read/);
   const denied = success(run(root, ['stamp', '--point', 'recovery']));
   assert.equal(denied.status, 'noop'); assert.equal(denied.draft, null);
   assert.deepEqual(denied.skipped.map(item => [item.uri, item.status]), [['../design.md#storage', 'denied'], ['https://example.com/spec', 'remote']]);
@@ -426,6 +429,29 @@ test('move prepares a path move with its link repairs, and absorb only inspects'
   assert.ok(inspection.interpretations.some(entry => entry.facet.id === 'limits'));
   assert.equal(success(run(root, ['drafts'])).drafts.length, drafts);
   assert.equal(run(root, ['absorb', '-'], { text: 'New material.', source: { uri: 'reports/second.md' }, contributions: [] }).code, 2);
+});
+
+test('CLI absorb finds Facets by citation or wording alone without matching a Point or writing', async t => {
+  const { root } = await fixture(t);
+  const uri = '../design.md#sync';
+  await writeFile(path.join(root, 'trees/service/facets/sync.md'), markdown(
+    { id: 'sync', on: 'recovery', via: 'evidence', targets: ['observed'], sources: [{ uri }] },
+    'Queued edits', 'The trial did not cover disconnection.'));
+  const before = success(run(root, ['validate'])).identity;
+  const cited = success(run(root, ['absorb', '-'], { text: 'Network latency.', source: { uri, role: 'evidence' } }));
+  const wording = success(run(root, ['absorb', '-'], { text: 'extending', source: { uri: 'reports/second.md' } }));
+  assert.equal(success(run(root, ['validate'])).identity, before);
+  assert.deepEqual(success(run(root, ['drafts'])).drafts, []);
+  assert.deepEqual({ citation: cited.status, wording: wording.status }, { citation: 'candidates', wording: 'candidates' });
+  for (const [result, id] of [[cited, 'sync'], [wording, 'limits']]) {
+    assert.deepEqual(result.candidates, [], id);
+    assert.deepEqual(result.interpretations.map(({ facet }) => [facet.tree, facet.id]), [['service', id]]);
+    assert.deepEqual(result.owners.map(({ tree, reasons }) => [tree.id, reasons]),
+      [['service', [{ kind: 'candidate-ownership', points: [], facets: [id] }]]]);
+  }
+  assert.deepEqual(cited.interpretations[0].reasons, [{ kind: 'exact-source-uri', uri, sourceIndexes: [0] }]);
+  const [reason] = wording.interpretations[0].reasons;
+  assert.deepEqual([reason.kind, reason.matches], ['lexical-candidate', [{ field: 'body', term: 'extending' }]]);
 });
 
 test('export writes the pages of a selection, replaces a previous export and refuses a missing selection', async t => {

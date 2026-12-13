@@ -702,11 +702,10 @@ beyond the schema: a read that fails says so in `status`.
 
 ### atlas_stale
 
-Reads every local source the capture's Points and Facets cite, within the
-grants, and gives each reference one status: `current`, `changed`, `missing`,
-`denied`, `unstamped` or `remote`. It lists each changed or missing source once
-with the records that cite it. It rewrites nothing. The statuses are in
-[Sources and stamps](sources.md).
+Scans up to 10000 source references in the capture, including remote ones,
+and checks local sources within the launch grants. It lists each changed or
+missing source once with the records that cite it. It rewrites nothing.
+The statuses are in [Sources and stamps](sources.md).
 
 **Input**
 
@@ -715,21 +714,29 @@ with the records that cite it. It rewrites nothing. The statuses are in
 | `limit` | integer, 1 to 1000 | Entries per page. Default 100. |
 | `offset` | integer, 0 to 10000 | Default 0. |
 | `expectedIdentity` | hash | The identity a continuation belongs to. |
-| `full` | boolean | `true`: also each reference with its status. |
+| `full` | boolean | When `true`, includes the scanned references with their statuses and reasons. |
 
-Without `full`, `limit` and `offset` page `summary`; with it, they page
+`limit` and `offset` page `summary` alone by default. With `full` they page
 `references` and `summary` together.
 
-**Result**: `format` (`atlas.stale/1`); `status` (`ready`, or `unavailable`
-when the capture is not valid); `identity`; `counts` (`references`,
-`current`, `changed`, `missing`, `denied`, `unstamped`, `remote`); `summary`
-as `{ uri, status, code, citers }`; with `full`, `references` as
-`{ from, sourceIndex, source, status, reason }`, with `cited` or `code` where
-they apply; `bounds` (`limit`, `offset`, `summary`, `references` with `full`,
-`unread`, `exhaustive`, `next`); `limits`.
+**Result** includes `format` (`atlas.stale/1`), `status` (`ready`, or
+`unavailable` when the capture is invalid), `identity`, `bounds` and these
+fields.
 
-**Bounds**: one report reads at most 10000 references; `bounds.unread` counts
-those it did not read, and `exhaustive` is then `false`.
+- `counts` gives the number of scanned `references` and counts for `current`,
+  `changed`, `missing`, `denied`, `unstamped` and `remote`.
+- `summary` lists changed or missing sources as `{ uri, status, code?, citers }`.
+- `references` with `full` gives each entry on the page as
+  `{ from, sourceIndex, source, status, cited?, code?, reason }`.
+- If any `unstamped` local references could not be read, `limits` gives their
+  count across the scan, even when `counts.denied` is zero.
+
+**Bounds** include `limit`, `offset` and the `available` and `returned` counts
+for `summary` and, with `full`, `references`. A non-null `bounds.next` is the
+next call's input, used unchanged in the same session with its launch grants.
+`bounds.unread` counts references beyond the scan limit. When that count is
+positive, `bounds.exhaustive` stays `false` even on the last page, where
+`bounds.next` is `null`.
 
 **Refusals**: `STALE` when `expectedIdentity` is not the capture's identity;
 `INVALID_STATE_HOME`, `UNSAFE_STATE` or `STATE_OWNER` ([Launch](#launch)).
@@ -755,7 +762,9 @@ cites that are not there. What validation reports is in [Changes](changes.md).
 reason }`; `unreadSources` (how many source references were not read: local
 ones outside the grants or unreadable, and every one past the 10000
 references one stale report reads, whose missing sources are not listed); and
-`limits`. Link diagnostics and missing sources leave the status `ready`.
+`limits`. Link diagnostics and missing sources do not affect the status.
+An otherwise valid candidate still gets these checks when the change
+breaks [the Style rule](changes.md#the-style-changes-alone).
 
 **Bounds**: each list holds at most 100 entries; `bounds` gives each list's
 `available` and `returned`.
@@ -779,9 +788,9 @@ codes.
 
 ### atlas_absorb
 
-Shows where incoming material may belong in the capture: the Points it matches,
-the Trees that could own it and the Facets that bear on those Points. It
-prepares nothing.
+Finds Points and Facets by exact source URI or wording in the current
+capture. Each match carries its reasons. The tool reads no source files
+and prepares no draft. Use it to [absorb new material](../how-to/absorb-material.md).
 
 **Input**
 
@@ -795,23 +804,26 @@ prepares nothing.
 | `source.revision` | text | Its revision. |
 | `source.locator` | text | A place in it. |
 | `source.sha256` | hash | Its stamp. |
-| `tree` | ID | Only this Tree as owner. |
+| `tree` | ID | Restrict direct matches and possible owners. Incoming Facets can belong to other Trees. |
 | `limit` | integer, 1 to 100 | Entries per list. Default 8. |
 
-**Result**: `format` (`atlas.absorb-inspection/1`); `status` (`candidates`,
-`no-candidates`, `missing` when no Tree has the ID `tree`, or `unavailable`
-when the capture is not valid); `identity`; `incoming` (`text`, `source`);
-`candidates`; `owners`; `interpretations`; `limits`; when the status is
-`candidates` or `no-candidates`, `style`, `terms` and `bounds` (`limit`,
-`searchWindow`, `candidateWindowCount`, `searchExhaustive`, `owners`,
-`interpretations`); `reason` when missing or unavailable; `diagnostics` when
-unavailable.
+**Result**
 
-**Bounds**: each list holds at most `limit` entries, from at most 100 lexical
-candidates.
+The [CLI result](cli.md#absorb) defines the full `atlas.absorb-inspection/1`
+response. Compare the reasons on `candidates` (Points), `interpretations`
+(Facets) and `owners` (Trees). A Facet can be the only direct match.
+An `exact-source-uri` reason gives all matching `sourceIndexes` in the
+record. The revision or locator can differ.
 
-**Refusals**: `atlas.absorb.invalid-argument` for blank `text` or an invalid
-`source`.
+Check `bounds` for two distinct limits. The word searches consider up to
+100 matches per kind (`candidateWindowCount` and `facetWindowCount`).
+`searchExhaustive` refers to those searches. URI comparisons cover all
+records in scope. Each assembled list has its own `available` and
+`returned` counts and the same `limit`.
+
+**Refusals**
+
+Blank `text` or an invalid `source` can produce `atlas.absorb.invalid-argument`.
 
 ### atlas_styles
 
@@ -847,7 +859,7 @@ Nothing is written to the root until the draft is applied.
 | `baseline` | hash, required | The capture's identity. |
 | `id` | ID, required | The Atlas's ID. |
 | `title` | text, required | Its title. |
-| `styleId` | ID | A curated Style. |
+| `styleId` | ID | A [curated Style ID](#atlas_styles), `field-guide` or `technical-reference`. |
 | `styleContent` | text of at most 2097152 characters | A complete Style. |
 
 Give exactly one of `styleId` and `styleContent`.
@@ -1073,9 +1085,10 @@ write it checks the form of each stored change, that the Atlas on disk is the
 draft's baseline, that each path is an authored record path and each affected
 file still holds its recorded bytes, and validates the files the changes
 produce. It does not check that the draft's stored `status`, `validation` and
-candidate agree with those files. A completed apply removes the draft, then
-its transaction's journal; when the draft cannot be removed, it is kept and
-the journal stays, `complete`. While a transaction of the Atlas is unfinished, no
+candidate agree with those files. A completed apply tries to remove its draft,
+then its journal. If it cannot remove the draft, both stay. If the draft is
+gone but the directory cannot be synced, Atlas reports `draft: removed` and
+keeps the `complete` journal. While a transaction of the Atlas is unfinished, no
 draft is applied until [`atlas_recover`](#atlas_recover) rolls it back, and
 none is applied while the Atlas does not read whole. It then
 captures the Atlas again. How an apply runs and recovers is in
@@ -1150,11 +1163,12 @@ name with the code and message reading it gives (`INVALID_STATE` with
 `Saved state is malformed.`, `Invalid transaction journal.` for one that is
 not whole, in a phase of its own and with each change and summary field in
 its shape, or `The file name is not a transaction identity.`; `UNSAFE_PATH`;
-`LIMIT_EXCEEDED`; a system code); other files are not listed. A journal is
-kept only while its transaction is unfinished: a completed apply and a
-rollback each remove it. So the list holds the unfinished transactions, and a
-finished one, `complete` or `rolled-back`, only when its journal could not be
-removed. With `id`, the rollback, after which the journal is removed:
+`LIMIT_EXCEEDED`; a system code); other files are not listed. The list holds
+unfinished transactions and any whose journals remain after completion or
+rollback. A retained `complete` or `rolled-back` journal does not block apply.
+
+With `id`, Atlas rolls back the interrupted transaction, attempts to remove
+the journal and returns
 `format` (`atlas.recovery/1`), `status` (`rolled-back`), `transaction`,
 `identity`, `baselineRestored` (whether the Atlas reads back whole, not
 `incomplete`, at the transaction's baseline), `diagnostics`, and `view`, the

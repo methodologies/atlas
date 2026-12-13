@@ -1,125 +1,115 @@
 # Trees, Points and Facets
 
-An Atlas explains a project with three kinds of record. A Tree is one account
-of the project, a Point is one claim and its explanation, and a Facet reads a
-Point through another Tree. This page explains why the shape is this one and
-holds nothing else.
+The path to a detail reveals why it matters. Read down a Tree to see
+what supports a conclusion. Read up from a finding to see which claims
+rely on it. A Facet explains the consequence for a claim in another
+account. A maintainer follows those same connections when the finding
+changes.
 
 ## A Tree is one account
 
-A Tree owns an account: one declared subject seen from one declared
-perspective. Its scope says what belongs in it. Its one Base Point is an
-ordinary Point whose claim is the account's top claim and whose explanation
-says what the account establishes as a whole ([Atlas and
-Tree](../../spec/SPEC.md#atlas-and-tree)). Several Trees let one project
-be explained from more than one side; which ones, and what each owns, is the
-Style's choice ([Styles](styles.md)). The example in
-[`examples/offline-notes`](../../examples/README.md) keeps two: Product
-experience and Storage and delivery.
+A [Tree](../../spec/SPEC.md#atlas-and-tree) has a scope and a Base.
+The scope says which questions the account takes responsibility for.
+The Base is a Point that answers them at the highest useful level.
+
+In [Eastbank Library](../../examples/README.md#eastbank-library), **Room
+and staffing** covers the availability of a room and trained staff. Its
+[Base](../../examples/library-hours/trees/operations/points/coverage.md)
+goes further. It says that only 1 July has both for the full evening and
+shows why the other dates fall short. A change in a shift can change the
+answer while leaving the Tree’s scope intact.
+
+A Tree can start with just its Base. The [Style](styles.md) guides which
+accounts the project needs and how far to develop each argument.
 
 ## A Point is one claim
 
-A Point is one claim and its explanation. Its title states the claim and its
-body explains it. The title should be a sentence a reader could check or
-dispute, so that the titles down a path read as an argument
-([Point](../../spec/SPEC.md#point)). A Point has exactly one owning Tree
-and one place in it, and its ID stays the same through revision and moves.
+A [Point](../../spec/SPEC.md#point) states a claim in its title and
+explains it in the body. The titles along a path should make sense together.
+In the Product experience Tree of [Offline Notes](../../examples/README.md#offline-notes),
+the outline follows the writer’s need down to the rule for a status message.
 
-Down the Product experience Tree, the titles read: "Writers can keep working on
-notes when the connection drops"; "Offline work stays on the current device";
-"A note is “Saved on this device” until a server receipt makes it “Sent for
-sync”". Read in order, they argue: the promise, where it stops, and the words
-that keep the app from promising more.
+- Writers need to keep working when the connection drops
+  - A saved note should reopen offline after a normal close
+    - “Sent for sync” requires a receipt for the same revision
 
-The shape helps a reader only when each Point is written for it. How to write
-a Point worth reading is the guide's subject: [Write: what makes a Point worth
-reading](../../spec/OPERATING.md#write-what-makes-a-point-worth-reading).
+A reader starting at the Base can choose which branch to open next.
+A reader who finds the last Point through search can see why the
+receipt matters to someone writing offline. A local save lets the
+writer keep working. It leaves open whether the server has accepted
+that edit. [Route](../how-to/read-an-atlas.md#give-an-agent-the-path-to-a-point)
+can return the selected Point with the explanations above it. The
+depth of that branch determines how many explanations make up the path.
+
+The middle title carries the condition **after a normal close**. Omitting
+it would let someone reading the outline assume a promise of crash
+recovery. The body explains the basis for the promise and where the
+evidence stops. The [writing guide](../../spec/OPERATING.md#write-what-makes-a-point-worth-reading)
+shows how to test a Point in isolation.
 
 ## Every level explains
 
-A Point develops into the Points its claim depends on, qualifies or details,
-where each needs its own reference, assessment or revision. A higher Point
-says what its developments establish together, and its claim stays within what
-they and its sources support ([Point](../../spec/SPEC.md#point)).
+A development earns a Point of its own when a reader needs to refer to
+it, assess it or revise it independently. The Point above explains
+what its developments establish together.
 
-This is what lets a reader stop at any depth: the Point where they stop
-explains what lies beneath it and claims no more. It also makes a change below
-a reason to read the Points above again. When incoming material changes a
-detail, the higher explanation is reread, and not rewritten merely because the
-detail changed ([Keeping an Atlas
-true](../../spec/SPEC.md#keeping-an-atlas-true)); the review of a draft
-names the Points above each changed Point for that reading ([Prepared changes
-and recovery](../../spec/spec/OPERATIONS.md#prepared-changes-and-recovery)).
+The [Storage and delivery Base](../../examples/offline-notes/trees/architecture/points/purpose.md)
+distinguishes saving on one device from delivering to the server. Its
+two developments have different kinds of support. One records an
+observation. The other explains a selected rule. Someone reading the
+Base learns which part has been tried before opening either development.
 
-The Base of Storage and delivery, "Saving on the device and delivery to the
-server are separate outcomes", says what its two developments amount to: one
-is a dated observation of a single normal restart, the other a selected rule
-with no implementation evidence yet. Read together, its explanation says, they
-show "what the app has shown and what it has only chosen".
+A change below gives the maintainer a reason to reread the Point above.
+Adding a second successful restart would change the evidence count. It
+would leave the distinction between saving and delivery intact.
 
 ## One owner for each statement
 
-Knowledge that needs its own reference has one owning Point. Other records
-refer to it instead of restating it differently. A link provides a reference;
-it changes neither ownership nor placement
-([Point](../../spec/SPEC.md#point)). A statement made twice can be
-corrected in one place and left wrong in the other; a statement with one owner
-is corrected once, for every Point that links to it.
+Each Point belongs to one Tree in one place. Its ID stays the same
+through edits and moves. The outline in [`tree.json`](../../spec/spec/FORMAT.md#tree-and-outline)
+places it. Folders locate files. Every level in the outline contains a
+claim that a reader can open and examine.
 
-In the example, what a server receipt establishes is stated once, in Storage
-and delivery's "Delivery is reported only after the server acknowledges the
-same revision". Product's wording decision does not restate it; it links to
-that rule.
+The [receipt rule](../../examples/offline-notes/trees/architecture/points/sync.md)
+owns the explanation of what the server acknowledges. The [wording
+decision](../../examples/offline-notes/trees/product/points/promise.md)
+repeats the condition that a receipt must match the revision, because
+the writer needs it to choose the right words. It links back to the
+rule for the full explanation. If the rule changes, the wording
+decision also needs review.
 
 ## Facets
 
-A Facet attaches to a Point and reads that Point's claim through another Tree.
-It names the other Tree, the Points there that bear on the claim, and what
-follows from them, such as a dependency, a qualification, a consequence or a
-tension. It earns its place when the other account holds something that
-changes how the host claim should be read; a reference alone is a link
-([Facet](../../spec/SPEC.md#facet)).
+A link tells the reader where to look. A [Facet](../../spec/SPEC.md#facet)
+explains what another Tree’s finding means for this claim. It attaches
+to a Point, names the other Tree and identifies the Points there that
+support the interpretation.
 
-The host account owns the reading; a Facet does not redefine its targets or
-move their ownership ([Facet](../../spec/SPEC.md#facet)). Because it is
-a reading, a presentation must keep it apart from its targets' own claims
-([Reading](../../spec/SPEC.md#reading)): the Portal names one as
-"Product experience · Facet, seen from Storage and delivery".
+The [trial observation](../../examples/offline-notes/trees/architecture/points/local.md)
+belongs to Storage and delivery. The [Facet on the offline promise](../../examples/offline-notes/trees/product/facets/local-limit.md)
+belongs to Product experience. It explains how far Product can rely
+on that run when telling writers what to expect. The trial supports a
+normal restart on the same device. A guarantee against losing work in
+a crash would go beyond the evidence.
 
-"The offline promise rests on one normal restart" is Product experience's
-Facet on "Offline work stays on the current device", read through Storage and
-delivery, with the trial observation as its target. It adds the consequence
-for Product: the result holds for that narrow case and cannot become a promise
-that no writing is ever lost offline. The trial's own Point keeps the
-observation and its limits.
+The [Portal](the-portal.md) labels the Facet “Product experience · Facet,
+seen from Storage and delivery”. Product owns the interpretation.
+Storage and delivery keeps its original finding. A reader starting
+at the host Point still sees the limit on the promise.
 
 ## Decisions and Observations
 
-A Point may carry a Type. A Decision records its standing: open, proposed,
-selected, rejected or superseded, and selected does not establish that it was
-built. An Observation records when something was observed and its source, and
-does not establish that it still holds. Untyped Points are valid ([Sources and
-Types](../../spec/SPEC.md#sources-and-types)). The Type lets a reader
-tell a choice and a dated finding from a statement of how things are, and the
-reading operations keep the standing and the date visible
-([Route](../../spec/spec/OPERATIONS.md#route)). In the example, the
-receipt rule is a Decision, selected, and the restart trial an Observation of
-20 September 2026.
+The optional [Type](../../spec/SPEC.md#sources-and-types) makes
+the standing of a Point visible. A Decision can be open, proposed,
+selected, rejected or superseded. **Selected** records a choice. Evidence
+that someone implemented it comes separately.
 
-## Nothing else
+An Observation names its source and the date of the finding. The restart
+trial took place on 20 September 2026. A failure tomorrow could change
+the advice to writers while leaving that dated result true.
 
-A Tree's outline holds only Points. Its `tree.json` names the Base and places
-every other Point beneath it, and each placement names one Point ([Tree and
-outline](../../spec/spec/FORMAT.md#tree-and-outline)). No record groups
-Points without stating a claim. Such a grouping would be a level that does not
-explain, and a reader going down through it would meet a label where the
-specification asks for an explanation of what lies beneath. Folders under
-`points/` only locate files: IDs identify records, and the outline gives each
-Point its place in its Tree ([Layout](../../spec/spec/FORMAT.md#layout)).
-A Point that matters to another account is reached from it by a link or a
-Facet, and keeps its one place.
+## Style and Checks
 
-Beside these records an Atlas keeps one Style and may keep Checks. Neither is
-part of the explanation a reader descends: the Style says how the Atlas is
-written ([Styles](styles.md)), and a Check states a requirement that changes to
-the Atlas must meet ([Keeping an Atlas true](keeping-it-true.md)).
+The Atlas keeps its [Style](styles.md) alongside the explanations. It can
+also adopt [Checks](keeping-it-true.md#checks) that say how to assess
+proposed changes. A reader finds both outside the Tree outlines.

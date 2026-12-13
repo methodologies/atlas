@@ -98,7 +98,7 @@ const bareStrip = (root, help = true) => `<header class="strip"><a class="title"
 const red = word => `<span class="red">${esc(word)}</span>`;
 /** The word of what differs: red, but blue for a stamp, which changes nothing a record says. */
 const marked = word => word === 'stamped' ? `<span class="blue">${esc(word)}</span>` : red(word);
-const before = html => `<details class="before"><summary>Before</summary>${html}</details>`;
+const before = (html, label) => `<details class="before"><summary>Before${label ? ` · ${esc(label)}` : ''}</summary>${html}</details>`;
 
 /** Why an Atlas or a proposed change does not validate: for each reason its code, what is wrong, and the file it is in. */
 function diagnosticsList(diagnostics) {
@@ -118,7 +118,7 @@ function outline(atlas, id, at) {
 }
 
 function accounts(atlas, at) {
-  return `<ol class="accounts" data-accounts>${[...atlas.accounts.values()].map(account => {
+  return `<ol class="accounts" data-accounts id="outline">${[...atlas.accounts.values()].map(account => {
     const base = atlas.points.get(account.base), words = standing(base.standing), developing = account.order.length - 1;
     return `<li><h2 class="tree">${esc(account.title)}</h2><div><a class="claim" href="${at(account.base)}" data-id="${esc(account.base)}">${esc(base.title)}</a>${words ? `<span class="std">${esc(words)}</span>` : ''}<p class="scope">${esc(account.scope)}</p>${
       developing ? `<details class="outline map"><summary>${count(developing, 'Point', 'Points')}</summary>${outline(atlas, account.base, at)}</details>` : ''}</div></li>`;
@@ -177,16 +177,23 @@ function prose(record, marks) {
     : block.before ? `<div class="altered">${block.html}${before(block.before)}</div>` : block.html).join('');
 }
 
+/** The destinations in a changed title, in order, as text on both sides of the change. */
+function titleLinks(links) {
+  if (!links.length) return '<p class="file">No title links</p>';
+  return `<p class="file">${links.length === 1 ? 'Title link' : 'Title links'} · ${links.map(href => esc(href) || '(empty destination)').join(' · ')}</p>`;
+}
+
 /** The line above a title and the title: what kind of thing this is, how it stands, and what differs of either. */
 function head(title, kind, marks) {
-  const was = marks.standing;
+  const was = marks.standing, links = marks.titleLinks;
   const line = `${marks.word ? marked(marks.word) : ''}${kind}${!was ? '' : was.word === 'removed' ? `<span class="cap gone">${esc(standing(was.before))}</span>${red('removed')}` : was.word === 'new' ? red('new') : before(`<p class="cap">${esc(standing(was.before))}</p>`)}`;
+  const earlier = `${marks.title ? `<p class="was">${esc(marks.title)}</p>` : ''}${links ? titleLinks(links.before) : ''}`;
   return `${line ? `<div class="kind">${line}</div>` : ''}
-<h1${marks.word === 'removed' ? ' class="gone"' : ''}>${esc(title)}</h1>${marks.title ? before(`<p class="was">${esc(marks.title)}</p>`) : ''}`;
+<h1${marks.word === 'removed' ? ' class="gone"' : ''}>${esc(title)}</h1>${links ? titleLinks(links.after) : ''}${earlier ? before(earlier) : ''}`;
 }
 
 /**
- * One source as its line reads: its title or path, its locator, its path under a title, and how it stands. `page` is
+ * One source as its line reads: its name, revision, locator, path under a title, and how it stands. `page` is
  * the address of the source's own page in the local service, when it shows one; else the name links only where the
  * model gives the source an address of its own (an HTTP(S) source, or a local one under an export's source base).
  */
@@ -194,13 +201,18 @@ function sourceWords(source, state, page = null) {
   const name = esc(source.title ?? source.shown);
   const named = page ? `<a href="${esc(page)}">${name}</a>` : source.href ? `<a class="out" href="${esc(source.href)}" target="_blank" rel="noopener noreferrer">${name}</a>` : `<span>${name}</span>`;
   const flag = FLAGS[state] ? `<span class="${FLAGS[state][0]} flag"><span aria-hidden="true">${FLAGS[state][1]} </span>${FLAGS[state][2]}</span>` : '';
-  return `${named}${source.locator ? `<span class="loc"> · ${esc(source.locator)}</span>` : ''}${source.title && !source.remote ? `<span class="file">${esc(source.shown)}</span>` : ''}${flag}`;
+  const revision = source.revision ? `<span class="loc"> · revision ${esc(source.revision)}</span>` : '';
+  const locator = source.locator ? `<span class="loc"> · locator ${esc(source.locator)}</span>` : '';
+  const file = source.title && !source.remote ? `<span class="file">${esc(source.shown)}</span>` : '';
+  return `${named}${revision}${locator}${file}${flag}`;
 }
 
 function sourceLine({ source, shown, page, word, before: earlier }) {
   const line = sourceWords(source, shown, page);
   if (word === 'removed') return `<li><span class="gone">${line}</span>${red('removed')}</li>`;
-  return `<li>${line}${earlier ? before(`<p>${sourceWords(earlier)}</p>`) : word ? marked(word) : ''}</li>`;
+  if (!earlier) return `<li>${line}${word ? marked(word) : ''}</li>`;
+  const role = earlier.role === source.role ? '' : earlier.role ? ROLES.find(([key]) => key === earlier.role)[1] : 'No role';
+  return `<li>${line}${before(`<p>${sourceWords(earlier)}</p>`, role)}</li>`;
 }
 
 /**
@@ -232,6 +244,16 @@ function foot(record, states, marks, served = [], home = '') {
 
 // ── The margin: the map of where a Point stands ─────────────────────────────────────────────
 
+/** A scan can stop before it finds even the first link to a Point. Keep the notice in panels too. */
+function referenceNotice({ current, before, after } = {}, margin = false) {
+  const limit = current ?? before ?? after;
+  if (!limit) return '';
+  const sides = [before && 'before', after && 'after'].filter(Boolean).join(' and ');
+  const when = sides ? ` ${sides} the change` : '';
+  const missing = before && !after ? 'Some earlier links may be missing.' : 'Some links may be missing.';
+  return `\n<p class="says"${margin ? ' data-part' : ''}>Reference scan incomplete${when} (${esc(limit.toLocaleString('en-US'))}-entry limit). ${missing}</p>`;
+}
+
 /** A claim's name beside the record a page draws. Under a proposed change it is the claim's name as proposed, which is what its page says, even where the record drawn is one the proposal removes. */
 const named = (atlas, marks) => id => (marks.proposed?.points.get(id) ?? atlas.points.get(id)).title;
 
@@ -250,8 +272,8 @@ function byAccount(atlas, items) {
 /**
  * The margin of a Point's page, in up to four parts: the account's outline around the Point (up to
  * three claims above, the claims beside it, itself as the current page, its developments), the
- * Facets said of it, the Points its prose refers to, and what refers to it. The last two leave
- * out what the outline already shows. Under a proposed change that moves the Point, where it stood
+ * Facets said of it, the Points its title and prose refer to, and what refers to it. The last two
+ * leave out what the outline already shows. Under a proposed change that moves the Point, where it stood
  * before follows the outline.
  */
 function pointMargin(atlas, point, at, marks) {
@@ -295,7 +317,7 @@ function facetMargin(atlas, facet, at, marks) {
 
 // ── A Point and a Facet ─────────────────────────────────────────────────────────────────────
 
-function pointBody(atlas, point, { base, states = [], marks = NONE, served = [], home = base }) {
+function pointBody(atlas, point, { base, states = [], marks = NONE, served = [], home = base, referenceLimits }) {
   const at = places(base), next = point.next && atlas.points.get(point.next);
   return `<main class="doc">
 <div class="row">
@@ -306,13 +328,13 @@ ${foot(point, states, marks, served, home)}
 ${next ? `<p class="onward"><span class="cap">${next.account === point.account ? 'Next' : `Next, in ${esc(atlas.accounts.get(next.account).title)}`}</span><a href="${at.point(next.id)}">${esc(next.title)}</a></p>` : ''}
 </article>
 <nav class="margin" aria-label="Where this stands">
-${pointMargin(atlas, point, at, marks)}
+${pointMargin(atlas, point, at, marks)}${referenceNotice(referenceLimits, true)}
 </nav>
 </div>
 </main>`;
 }
 
-function facetBody(atlas, facet, { base, states = [], marks = NONE, served = [], home = base }) {
+function facetBody(atlas, facet, { base, states = [], marks = NONE, served = [], home = base, referenceLimits }) {
   return `<main class="doc">
 <div class="row">
 <article class="point">
@@ -321,7 +343,7 @@ ${head(facet.title, `<span class="cap" data-account>${esc(facetKind(atlas, facet
 ${foot(facet, states, marks, served, home)}
 </article>
 <nav class="margin" aria-label="Where this stands">
-${facetMargin(atlas, facet, places(base), marks)}
+${facetMargin(atlas, facet, places(base), marks)}${referenceNotice(referenceLimits, true)}
 </nav>
 </div>
 </main>`;
@@ -349,7 +371,7 @@ ${head(atlas.style.title, '<span class="cap">How this Atlas is written</span>', 
 export function pointPage(model, id, { root = '../', states = [], served = [] } = {}) {
   const atlas = model.atlas, point = atlas.points.get(id);
   return page({ title: `${point.title} · ${atlas.title}`, root, body: `${strip(atlas.title, root)}
-${pointBody(atlas, point, { base: root, states, served })}` });
+${pointBody(atlas, point, { base: root, states, served, referenceLimits: { current: atlas.referenceLimit } })}` });
 }
 
 /** One Facet's page, by its key `<tree>:<id>`: its accounts, title, prose, uncertainty and sources; in the margin, the Point it is said of and the claims it draws on. `states` and `served` as for `pointPage`. */
@@ -493,7 +515,7 @@ export function proposalPage(proposal, { root = '../../../', timeZone, stateHome
   return page({ title: `${proposal.reason} · Proposed change · ${proposal.title}`, root, body: `${proposedStrip(proposal.title, './', root, root)}
 <main class="home proposal">
 <h1>${esc(proposal.reason)}</h1>
-<p class="${tone}">${esc(words)} · prepared ${esc(moment(proposal.preparedAt, timeZone))}</p>
+<p class="${tone}">${esc(words)} · prepared ${esc(moment(proposal.preparedAt, timeZone))}</p>${referenceNotice(proposal.referenceLimits)}
 ${proposal.stamped.claims + proposal.stamped.views ? `<p class="says">${summary(proposal)}</p>\n` : ''}${atlas && proposal.before.status === 'invalid' ? '<p class="says">The Atlas it was prepared against does not validate: what differs is read from its files as far as they allow, and no Point or Facet shows what it said before.</p>\n' : ''}${proposal.standing === 'invalid' ? diagnosticsList(proposal.diagnostics) : ''}
 ${differs ? `<section><h2 class="cap">What differs</h2><ol class="accounts">${differs}</ol></section>` : ''}
 ${reading ? `<section><h2 class="cap">What else to read</h2>${reading}</section>` : ''}
@@ -509,14 +531,14 @@ ${proposal.standing === 'ready' ? `<section><h2 class="cap">To apply</h2><pre cl
 export function proposedPointPage(proposal, proposed, { root = '../../../../', states = [], served = [] } = {}) {
   const { atlas, point, marks } = proposed;
   return page({ title: `${point.title} · Proposed change · ${proposal.title}`, root, body: `${proposedStrip(proposal.title, '../', proposed.asItIs ? places(root).point(point.id) : root, root)}
-${pointBody(atlas, point, { base: '../', states, marks, served, home: root })}` });
+${pointBody(atlas, point, { base: '../', states, marks, served, home: root, referenceLimits: proposal.referenceLimits })}` });
 }
 
 /** A Facet as proposed, with what differs marked. `proposed` is what `proposedFacet` returns: `{ atlas, facet, marks, asItIs }`. */
 export function proposedFacetPage(proposal, proposed, { root = '../../../../../../../', states = [], served = [] } = {}) {
   const { atlas, facet, marks } = proposed;
   return page({ title: `${facet.title} · Proposed change · ${proposal.title}`, root, body: `${proposedStrip(proposal.title, '../../../../', proposed.asItIs ? places(root).facet(facet.key) : root, root)}
-${facetBody(atlas, facet, { base: '../../../../', states, marks, served, home: root })}` });
+${facetBody(atlas, facet, { base: '../../../../', states, marks, served, home: root, referenceLimits: proposal.referenceLimits })}` });
 }
 
 /**
@@ -534,12 +556,12 @@ ${styleBody(atlas, marks)}` });
 /** What Help says: the words the Portal uses, how to move around, and the marks. The help page holds it, and Help's dialog takes it from there. */
 const HELP = [
   ['The words', [
-    ['Atlas', 'This project, explained in a few Trees that rest on its own files and pages: the sources.'],
-    ['Tree', 'One account of the project, from one perspective: a top Point, developed by the Points under it. Facets join it to the other Trees.'],
-    ['Point', 'One claim: the title states it, the body explains it, and under the body stand what is uncertain and the sources. It sits under the Point it develops.'],
+    ['Atlas', 'A hierarchy of explanations about this project. Follow a conclusion down to the details that support it or trace a detail back up to see why it matters.'],
+    ['Tree', 'One account of the project. Its top Point explains the whole account. Follow a branch for more detail.'],
+    ['Point', 'One claim. The title states it and the body explains it. Look below the explanation for any uncertainty and sources.'],
     ['Decision', 'A Point that records a choice and its standing: open, proposed, selected, rejected or superseded. Selected does not mean built.'],
     ['Observation', 'A Point that records what was observed, on a date. It does not say that it still holds.'],
-    ['Facet', 'A Tree\'s reading of one of its Points through another Tree: what the other holds that changes how the Point is read. It speaks for its own Tree only.'],
+    ['Facet', 'An explanation of how a finding in another Tree affects this Point. The interpretation belongs to the Tree that holds the Point.'],
   ]],
   ['Moving around', [
     ['An underlined name', 'goes to its page.'],

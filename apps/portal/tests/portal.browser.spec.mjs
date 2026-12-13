@@ -21,6 +21,8 @@ const repo = fileURLToPath(new URL('../../../', import.meta.url));
 const results = process.env.ATLAS_BROWSER_RESULTS ?? path.join(repo, 'tmp/portal-browser');
 const shots = process.env.ATLAS_BROWSER_SHOTS ?? path.join(results, 'screenshots');
 const sizes = [['1440', { width: 1440, height: 900 }], ['375', { width: 375, height: 812 }]];
+// Each part of the citation needs to wrap even when there is no space in it.
+const archive = { uri: `https://example.org/trials/${'a'.repeat(80)}`, revision: 'b'.repeat(64), locator: 'c'.repeat(80) };
 const sites = {};
 const cleanups = [];
 const problems = new WeakMap();
@@ -67,7 +69,8 @@ test.beforeAll(async () => {
     records.set('.checks/hours.md', check('hours', 'Every sailing has an hour', { level: 'required' }));
     // A long log, so that a cited section lies far down the log's own page; the section the count cites keeps its stamp.
     records.set('sources/log.md', `${sources['sources/log.md']}${Array.from({ length: 30 }, (_, index) => `## Week ${46 + index}\n\n${'Every crossing sailed on the hour. '.repeat(12).trim()}\n`).join('\n')}`);
-    records.set('trees/vessel/points/engine.md', records.get('trees/vessel/points/engine.md').replace('#week-46', '#week-70'));
+    records.set('trees/vessel/points/engine.md', records.get('trees/vessel/points/engine.md')
+      .replace('#week-46', '#week-70').replace('"sources":[', `"sources":[${JSON.stringify(archive)},`));
   });
   const draft = await propose(fixture.root, changes(), reason);
   // A change to the Atlas itself and to what it is held to, with an account's file rewritten while nothing in it differs.
@@ -131,14 +134,27 @@ test.afterEach(async ({ page }) => {
 
 const shot = (page, name, options = {}) => page.screenshot({ path: path.join(shots, `${name}.png`), ...options });
 const fragment = page => new URL(page.url()).hash;
+
+/** Hold the next load until the reader has done something else. Wait for its response and the next paint. */
+async function delayResponse(page, address) {
+  const gate = Promise.withResolvers();
+  await page.route(address, async route => { await gate.promise; await route.continue(); }, { times: 1 });
+  return async () => {
+    const loaded = page.waitForResponse(address);
+    gate.resolve();
+    await (await loaded).finished();
+    await page.evaluate(() => new Promise(requestAnimationFrame));
+  };
+}
+
 /**
- * The two patterns, as the page is drawn: outside a margin every name is an underlined link; in a
- * margin every name carries ▸ (▾ when open) and no underline; a native disclosure carries the same
+ * The two patterns, as the page is drawn: a name that goes to its page is underlined. Only a
+ * margin name that can open here carries ▸ (▾ when open) instead. A native disclosure carries the same
  * marks and none stands in a margin; the only things with a border that can be pressed or typed in
  * are Outline, Help, Close and the search field; and nothing is opened inside a margin.
  */
-async function patterns(page) {
-  const broken = await page.evaluate(() => {
+async function patterns(page, { script = true } = {}) {
+  const broken = await page.evaluate(script => {
     const shown = element => element.getClientRects().length > 0;
     const underlined = element => getComputedStyle(element).textDecorationLine.includes('underline');
     const mark = element => getComputedStyle(element, '::before').content;
@@ -147,11 +163,13 @@ async function patterns(page) {
     const found = [];
     for (const link of document.querySelectorAll('a')) {
       if (!shown(link) || link.matches('a.control')) continue;
-      // What cites a source is listed in its page's margin as names that go, as in any list.
-      if (link.closest('.cited')) {
-        if (link.matches('.opens') || !underlined(link) || !/^(?:none|normal)$/.test(mark(link))) found.push(`in what cites a source, not an underlined name: ${name(link)}`);
+      // Citations always go to a page. Without script every margin name does.
+      if (link.closest('.cited') || (!script && link.closest('.margin'))) {
+        if (link.hasAttribute('aria-expanded') || !underlined(link) || !/^(?:none|normal)$/.test(mark(link)) ||
+          (link.closest('.cited') && link.matches('.opens'))) found.push(`in a margin, not an underlined destination: ${name(link)}`);
       } else if (link.closest('.margin')) {
-        if (!link.matches('.opens') || underlined(link) || !mark(link).includes(link.getAttribute('aria-expanded') === 'true' ? '▾' : '▸')) found.push(`in a margin, not a name that opens: ${name(link)}`);
+        const expanded = link.getAttribute('aria-expanded');
+        if (!link.matches('.opens') || !['true', 'false'].includes(expanded) || underlined(link) || !mark(link).includes(expanded === 'true' ? '▾' : '▸')) found.push(`in a margin, not a name that opens: ${name(link)}`);
       } else if (link.matches('.opens') || !(underlined(link) || [...link.querySelectorAll('.claim')].some(underlined)) || !/^(?:none|normal)$/.test(mark(link))) found.push(`outside a margin, not an underlined name: ${name(link)}`);
     }
     for (const summary of document.querySelectorAll('summary')) {
@@ -167,7 +185,7 @@ async function patterns(page) {
     }
     if (document.querySelector('.margin .panel, .margin dialog, .margin details')) found.push('something opens inside a margin');
     return found;
-  });
+  }, script);
   expect(broken, 'the two patterns hold as drawn').toEqual([]);
 }
 async function sound(page) {
@@ -189,7 +207,12 @@ async function sound(page) {
   await patterns(page);
 }
 async function focusShown(page) {
-  expect(await page.evaluate(() => { const style = getComputedStyle(document.activeElement); return `${style.outlineStyle} ${style.outlineWidth} ${style.outlineColor}`; })).toBe('solid 2px rgb(61, 98, 136)');
+  const { line, color, background } = await page.evaluate(() => {
+    const style = getComputedStyle(document.activeElement);
+    return { line: `${style.outlineStyle} ${style.outlineWidth}`, color: style.outlineColor, background: style.backgroundColor };
+  });
+  expect(line).toBe('solid 2px');
+  expect(color).toBe(background === 'rgb(61, 98, 136)' ? 'rgb(255, 255, 255)' : 'rgb(61, 98, 136)');
 }
 
 for (const [label, viewport] of sizes) for (const which of ['fixture', 'atlas']) {
@@ -312,6 +335,7 @@ for (const [label, viewport] of sizes) for (const which of ['fixture', 'atlas'])
     await page.goto(`${address}#${walk.nest.development}/${walk.nest.nested}`);
     await expect(nested.locator(':scope > .row > .point > h2 a')).toHaveText(walk.nest.nestedTitle);
     await expect(nested).toBeInViewport();
+    await expect(doc.locator('.panel :focus')).toHaveCount(0);
     await page.keyboard.press('Escape');
     await page.keyboard.press('Escape');
     await expect(doc.locator('.panel')).toHaveCount(0);
@@ -324,6 +348,7 @@ for (const [label, viewport] of sizes) for (const which of ['fixture', 'atlas'])
     const dialog = page.getByRole('dialog', { name: 'Outline' });
     await expect(dialog.getByRole('heading', { name: 'Outline' })).toBeVisible();
     await expect(dialog).toBeVisible();
+    await expect(dialog.locator('[data-accounts]')).not.toHaveAttribute('id', 'outline');
     await expect(dialog.locator('[aria-current="page"]')).toHaveText(walk.nest.title);
     await expect(dialog.locator('[aria-current="page"]')).toBeInViewport();
     await expect(dialog.locator('details[open]')).toHaveCount(1);
@@ -382,6 +407,18 @@ for (const [label, viewport] of sizes) for (const which of ['fixture', 'atlas'])
     await page.keyboard.press('/');
     const field = page.getByRole('searchbox', { name: 'Search the Points and Facets' });
     await expect(field).toBeFocused();
+    if (which === 'fixture') {
+      // The body would give no explanation for either result. One is a Point and one a Facet.
+      await field.fill('measured');
+      const decision = page.locator('.results a[href$="/service-fog/"]');
+      await expect(decision.locator('.cap')).toContainText('Decision · selected');
+      await expect(decision.locator('.excerpt')).toHaveText('Uncertainty · The 200 metre figure was not measured on this vessel.');
+      await field.fill('2025');
+      await expect(page.locator('.results a[href$="/facet/service/fog-radar/"] .excerpt'))
+        .toHaveText('Uncertainty · The radar was last checked in 2025.');
+      await field.fill('unmatchedterm');
+      await expect(page.locator('.results .says')).toHaveText('No matching Points or Facets. Try another term.');
+    }
     await field.fill(walk.query);
     const hit = page.locator(`.results a[href$="/${walk.found}/"]`);
     await expect(hit).toBeVisible();
@@ -494,14 +531,49 @@ for (const [label, viewport] of sizes) {
 }
 
 for (const [label, viewport] of sizes) {
+  test(`long Tree names at ${label} keep the next Point readable and reachable`, async ({ page }) => {
+    await page.setViewportSize(viewport);
+    const vessel = 'Vessel capacity, equipment and operating limits';
+    const harbour = 'Harbour access, closures and notices to mariners';
+    const { root } = await atlas({ after: cleanup => cleanups.push(cleanup) }, records => {
+      for (const [id, title] of [['vessel', vessel], ['harbour', harbour]]) {
+        const file = `trees/${id}/tree.json`;
+        records.set(file, JSON.stringify({ ...JSON.parse(records.get(file)), title }));
+      }
+    });
+    const portal = await startPortal(root);
+    try {
+      await page.goto(new URL('vessel-engine/', portal.url).href);
+      const caption = page.locator('.onward .cap'), next = page.locator('.onward a');
+      await expect(caption).toHaveText(`Next, in ${harbour}`);
+      await expect(next).toHaveText('The harbour authority closes the mouth in a gale');
+      await sound(page);
+      if (viewport.width === 375) {
+        const labelBox = await caption.boundingBox();
+        expect((await next.boundingBox()).y).toBeGreaterThanOrEqual(labelBox.y + labelBox.height);
+      }
+      await shot(page, `fixture-long-tree-${label}`, { fullPage: true });
+      await next.click();
+      await expect(page).toHaveURL(new URL('harbour-base/', portal.url).href);
+      await expect(page.locator('[data-account]')).toHaveText(harbour);
+      await sound(page);
+      await page.goBack();
+      await expect(page.locator('[data-account]')).toHaveText(vessel);
+    } finally { await portal.close(); }
+  });
+
   test(`a cited source at ${label}: its page shows the file as it is now, lands on the section cited, and leads back to what cites it`, async ({ page }) => {
     await page.setViewportSize(viewport);
     const { portal } = sites.fixture;
     await page.goto(new URL('vessel-engine/', portal.url).href);
     await page.locator('details.rests > summary').click();
+    const reference = page.locator('.sources li', { hasText: archive.uri });
+    await expect(reference.locator('a')).toHaveAttribute('href', archive.uri);
+    await expect(reference).toHaveText(`${archive.uri} · revision ${archive.revision} · locator ${archive.locator}`);
     const cited = page.locator('.sources a', { hasText: 'sources/log.md#week-70' });
     await expect(cited).toHaveAttribute('href', '../_/source/?uri=sources%2Flog.md%23week-70#week-70');
     await sound(page);
+    await shot(page, `fixture-revision-${label}`, { fullPage: true });
     await cited.click();
     await expect(page).toHaveURL(/\/_\/source\/\?uri=sources%2Flog\.md%23week-70#week-70$/);
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('sources/log.md');
@@ -530,7 +602,99 @@ for (const [label, viewport] of sizes) {
   });
 }
 
-test('the keyboard alone reaches everything, in reading order, with focus shown', async ({ page }) => {
+test('margin links work before the reader loads and a late restore leaves the reader at the search field', async ({ page }) => {
+  const home = sites.fixture.portal.url;
+  const loadScript = await delayResponse(page, `${home}_/reader.js`);
+  const restore = await delayResponse(page, `${home}service-refund/`);
+  await page.setViewportSize({ width: 375, height: 812 });
+  await page.goto(`${home}service-fog/#service-refund`, { waitUntil: 'commit' });
+  const opener = page.locator('nav.margin a.opens[data-open="service-refund"]');
+  await expect(opener).toBeVisible();
+  await expect(opener).toHaveAttribute('href', '../service-refund/');
+  await patterns(page, { script: false });
+  await loadScript();
+  await expect(opener).toHaveAttribute('aria-expanded', 'false');
+  await page.keyboard.press('/');
+  const field = page.getByRole('searchbox');
+  await expect(field).toBeFocused();
+  await restore();
+  await expect(opener).toHaveAttribute('aria-expanded', 'true');
+  await expect(field).toBeFocused();
+  await expect(field).toBeInViewport();
+});
+
+test('a late panel cannot replace the one the reader opened next or take away its focus', async ({ page }) => {
+  const home = sites.fixture.portal.url;
+  const first = `${home}service-refund/`, restore = await delayResponse(page, first);
+  const loading = page.waitForRequest(first);
+  await page.goto(`${home}service-fog/#service-refund`, { waitUntil: 'commit' });
+  await loading;
+  await page.locator('nav.margin a.opens[data-open="service:fog-radar"]').click();
+  const title = page.locator('.panel[data-panel="service:fog-radar"] .point > h2 a');
+  await expect(title).toBeFocused();
+  await restore();
+  await expect(title).toBeFocused();
+  await expect(page.locator('.panel')).toHaveCount(1);
+  await expect(page).toHaveURL(`${home}service-fog/#service:fog-radar`);
+});
+
+for (const [label, viewport] of sizes) {
+  test(`the keyboard at ${label} enters each panel, follows its title and returns to each opener`, async ({ page }) => {
+    await page.setViewportSize(viewport);
+    const address = new URL('service-fog/', sites.fixture.portal.url).href;
+    await page.goto(address);
+    const development = page.locator('nav.margin a.opens[data-open="service-refund"]');
+    for (let stop = 0; stop < 20 && !await development.evaluate(link => link === document.activeElement); stop++) await page.keyboard.press('Tab');
+    await expect(development).toBeFocused();
+    await focusShown(page);
+    await page.keyboard.press('Enter');
+    const panel = page.locator('main.doc > .panel'), nested = panel.locator(':scope > .panel');
+    const title = panel.locator(':scope > .row > .point > h2 a');
+    await expect(title).toBeFocused();
+    await expect(title).toBeInViewport();
+    await focusShown(page);
+    await expect(development).toHaveAttribute('aria-expanded', 'true');
+    await page.keyboard.press('Tab');
+    await expect(panel.getByRole('link', { name: 'The quay office', exact: true })).toBeFocused();
+    await page.keyboard.press('Tab');
+    const claim = panel.locator('a.opens[data-open="service-claim"]');
+    await expect(claim).toBeFocused();
+    await page.keyboard.press('Enter');
+    const innerTitle = nested.locator('.point > h2 a');
+    await expect(innerTitle).toBeFocused();
+    await expect(innerTitle).toBeInViewport();
+    await focusShown(page);
+    await expect(claim).toHaveAttribute('aria-expanded', 'true');
+    await page.keyboard.press('Enter');
+    await expect(page).toHaveURL(new URL('service-claim/', sites.fixture.portal.url).href);
+    await page.goBack();
+    await expect(innerTitle).toBeVisible();
+    await expect(page).toHaveURL(`${address}#service-refund/service-claim`);
+    await page.keyboard.press('Escape');
+    await expect(nested).toHaveCount(0);
+    await expect(claim).toBeFocused();
+    await expect(claim).toBeInViewport();
+    await expect(claim).toHaveAttribute('aria-expanded', 'false');
+    await focusShown(page);
+    await expect(page).toHaveURL(`${address}#service-refund`);
+
+    // Close precedes the linked title in reading order and returns to this occurrence of the name.
+    await page.keyboard.press('Enter');
+    await expect(innerTitle).toBeFocused();
+    await page.keyboard.press('Shift+Tab');
+    await expect(nested.getByRole('button', { name: 'Close' })).toBeFocused();
+    await focusShown(page);
+    await page.keyboard.press('Space');
+    await expect(claim).toBeFocused();
+    await page.keyboard.press('Escape');
+    await expect(panel).toHaveCount(0);
+    await expect(development).toBeFocused();
+    await expect(development).toBeInViewport();
+    await expect(page).toHaveURL(address);
+  });
+}
+
+test('the keyboard alone reaches the strip, dialogs and search results, with focus shown', async ({ page }) => {
   const { portal } = sites.fixture;
   await page.goto(new URL('service-fog/', portal.url).href);
   const stops = [];
@@ -540,31 +704,6 @@ test('the keyboard alone reaches everything, in reading order, with focus shown'
     await focusShown(page);
   }
   expect(stops).toEqual(['Harbour ferry', 'Outline', 'Search the Points and Facets', 'Help', 'the radar\'s reach', 'how the limit follows the radar']);
-
-  // A margin item, opened and closed from the keyboard; the focus returns to it.
-  const development = page.locator('nav.margin a.opens[data-open="service-refund"]');
-  await development.focus();
-  await page.keyboard.press('Enter');
-  const panel = page.locator('main.doc > .panel');
-  await expect(panel.locator('.body')).toBeVisible();
-  await expect(development).toBeFocused();
-  await expect(development).toHaveAttribute('aria-expanded', 'true');
-  // The panel follows the margin in reading order: its Close, its title, then its own margin.
-  const after = [];
-  for (let stop = 0; stop < 40 && after.at(-1) !== 'A refund is claimed at the quay office'; stop++) {
-    await page.keyboard.press('Tab');
-    after.push(await page.evaluate(() => document.activeElement.textContent.trim()));
-  }
-  expect(after.slice(-4)).toEqual(['Close', 'A stopped sailing is refunded in full & "at once"', 'The quay office', 'A refund is claimed at the quay office']);
-  await focusShown(page);
-  await page.keyboard.press('Enter');
-  await expect(panel.locator('.panel .body')).toBeVisible();
-  await page.keyboard.press('Escape');
-  await expect(panel.locator('.panel')).toHaveCount(0);
-  await expect(panel.locator('a.opens[data-open="service-claim"]')).toBeFocused();
-  await page.keyboard.press('Escape');
-  await expect(panel).toHaveCount(0);
-  await expect(development).toBeFocused();
 
   // Outline holds the focus while it is open, and gives it back.
   const contents = page.getByRole('button', { name: 'Outline' });
@@ -625,6 +764,113 @@ test('the keyboard alone reaches everything, in reading order, with focus shown'
   await expect(page).toHaveURL(/\/service-claim\/$/);
 });
 
+test('both edges of search stay on the sheet with Help beside the field and enlarged text', async ({ page }) => {
+  await page.goto(sites.fixture.portal.url + 'service-fog/');
+  const field = page.getByRole('searchbox');
+  await field.fill('quay office');
+  await expect(page.locator('.results li').first()).toBeVisible();
+  for (const [width, size] of [[375, 16], [375, 32], [1120, 16], [1121, 16], [1440, 16]]) {
+    await page.setViewportSize({ width, height: 812 });
+    await page.evaluate(size => { document.documentElement.style.fontSize = size + 'px'; }, size);
+    const list = await page.locator('.results').boundingBox();
+    const sheet = await page.locator('.sheet').boundingBox();
+    // Left clipping can occur even when document.scrollWidth fits the viewport.
+    expect(list.x).toBeGreaterThanOrEqual(sheet.x);
+    expect(list.x + list.width).toBeLessThanOrEqual(sheet.x + sheet.width);
+    expect((await field.boundingBox()).width).toBeGreaterThan(5 * size);
+  }
+});
+
+async function unavailable(page, query, home) {
+  const results = page.locator('.results');
+  await expect(results).toBeVisible();
+  await expect(results).toHaveText('Search unavailable. Browse Outline.');
+  await expect(results.locator('li')).toHaveCount(0);
+  await expect(page.getByRole('searchbox')).toHaveValue(query);
+  const browse = results.getByRole('link', { name: 'Browse Outline' });
+  await expect(browse).toHaveAttribute('href', `${home}#outline`);
+  return browse;
+}
+
+test('an HTTP error keeps the search and offers the actual Outline under an export sub-path', async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 812 });
+  // Supply a real non-OK Response with otherwise usable JSON, without an expected network error in the console.
+  await page.addInitScript(() => {
+    const load = window.fetch;
+    window.fetch = (url, options) => new URL(url, location.href).pathname.endsWith('/_/search.json')
+      ? Promise.resolve(Response.json({ accounts: {}, records: [] }, { status: 503 })) : load(url, options);
+  });
+  const home = sites.export.url;
+  await page.goto(`${home}_/facet/service/gale/`);
+  await page.getByRole('searchbox').fill('quay office');
+  const browse = await unavailable(page, 'quay office', home);
+  await sound(page);
+  await shot(page, 'export-search-unavailable-375');
+  await page.keyboard.press('ArrowDown');
+  await expect(browse).toBeFocused();
+  await focusShown(page);
+  await page.keyboard.press('Enter');
+  await expect(page).toHaveURL(`${home}#outline`);
+  await expect(page.locator('[data-accounts]:target')).toBeInViewport();
+
+  // Home has no Outline button. The same link still leads to the Trees and dismisses the list.
+  await page.getByRole('searchbox').fill('radar');
+  await (await unavailable(page, 'radar', home)).click();
+  await expect(page.locator('.results')).toBeHidden();
+  await page.locator('details.outline > summary').first().click();
+  await expect(page.getByRole('link', { name: 'A refund is claimed at the quay office' })).toBeVisible();
+});
+
+for (const [failure, file, reply, retry] of [
+  ['invalid JSON', 'search.json', { contentType: 'application/json', body: '{' }, 'refocus'],
+  ['missing Tree names', 'search.json', { json: { records: [] } }, 'edit'],
+  ['a failed import', 'search.js', { contentType: 'text/javascript', body: 'throw new Error("Library unavailable")' }, 'Enter'],
+]) {
+  test(`search recovers from ${failure} on ${retry} and distinguishes failure from no matches`, async ({ page }) => {
+    const home = sites.fixture.portal.url, resource = `${home}_/${file}`;
+    await page.route(resource, route => route.fulfill(reply));
+    await page.goto(`${home}service-fog/`);
+    const field = page.getByRole('searchbox'), query = retry === 'edit' ? 'quay' : 'quay office';
+    await field.fill(query);
+    await unavailable(page, query, home);
+    await page.unroute(resource);
+    if (retry === 'Enter') await page.keyboard.press('Enter');
+    else if (retry === 'edit') await field.fill('quay office');
+    else {
+      await page.locator('h1').click();
+      await expect(page.locator('.results')).toBeHidden();
+      await page.keyboard.press('/');
+    }
+    await expect(field).toBeFocused();
+    await expect(field).toHaveValue('quay office');
+    await expect(page.locator('.results li a').first()).toHaveAttribute('href', `${home}service-claim/`);
+    await field.fill('unmatchedterm');
+    await expect(page.locator('.results')).toHaveText('No matching Points or Facets. Try another term.');
+    await expect(page.locator('.results a')).toHaveCount(0);
+  });
+}
+
+test('a late search response cannot reopen a dismissed list or revive an earlier query', async ({ page }) => {
+  const home = sites.fixture.portal.url, resource = `${home}_/search.json`;
+  const release = await delayResponse(page, resource);
+  await page.goto(`${home}service-fog/`);
+  const field = page.getByRole('searchbox'), results = page.locator('.results');
+  const loading = page.waitForRequest(resource);
+  await field.fill('radar');
+  await loading;
+  await field.fill('quay office');
+  await page.locator('h1').click();
+  await release();
+  await expect(field).toHaveValue('quay office');
+  await expect(results).toBeHidden();
+  await expect(results.locator('a')).toHaveCount(0);
+  await page.keyboard.press('/');
+  await expect(results.locator('li a').first()).toHaveAttribute('href', `${home}service-claim/`);
+  await page.keyboard.press('Escape');
+  await expect(field).toHaveValue('');
+  await expect(results.locator('a')).toHaveCount(0);
+});
+
 test('the pages read without the script: every name is a link to a page', async ({ browser }) => {
   const context = await browser.newContext({ javaScriptEnabled: false });
   const page = await context.newPage();
@@ -634,11 +880,13 @@ test('the pages read without the script: every name is a link to a page', async 
   const margin = page.getByRole('navigation', { name: 'Where this stands' });
   await expect(margin.getByRole('link')).toHaveText(['The ferry sails on the hour while the harbour is open', 'The timetable holds in daylight', 'A stopped sailing is refunded in full & "at once"', 'The fog limit is the radar\'s reach', 'The radar reaches 200 metres in fog', 'The harbour authority closes the mouth in a gale', 'A red light at the mole means closed', 'The radar is kept running for the fog rule']);
   await expect(page.getByRole('searchbox')).toHaveCount(0);
+  await patterns(page, { script: false });
   await shot(page, 'fixture-point-without-script-1440');
   await margin.getByRole('link', { name: 'The fog limit is the radar\'s reach' }).click();
   await expect(page).toHaveURL(/\/_\/facet\/service\/fog-radar\/$/);
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('The fog limit is the radar\'s reach');
   await expect(page.locator('[data-prose]')).toContainText('The service stops where the radar stops seeing.');
+  await patterns(page, { script: false });
   await page.getByRole('navigation', { name: 'Where this stands' }).getByRole('link', { name: 'The radar reaches 200 metres in fog' }).click();
   await expect(page).toHaveURL(/\/vessel-radar\/$/);
   // Help is a page of its own, which "?" leads to.
@@ -648,7 +896,7 @@ test('the pages read without the script: every name is a link to a page', async 
   await expect(page.locator('[data-help] dt')).toHaveCount(18);
   await expect(page.locator('[data-help] h2')).toHaveText(['The words', 'Moving around', 'The marks']);
   await expect(page.getByRole('link', { name: 'Help' })).toHaveCount(0);
-  await patterns(page);
+  await patterns(page, { script: false });
   await shot(page, 'fixture-help-without-script-1440');
   await page.goBack();
   await expect(page).toHaveURL(/\/vessel-radar\/$/);
@@ -660,23 +908,24 @@ test('the pages read without the script: every name is a link to a page', async 
   await expect(page.locator('details.rests .sources').first()).toBeHidden();
   await page.locator('details.rests > summary').click();
   await expect(page.locator('details.rests .sources').first()).toBeVisible();
-  await patterns(page);
+  await patterns(page, { script: false });
 
   // A proposed change reads without the script too: what differs, and each Point as proposed.
   await page.goto(portal.url);
   await page.getByRole('link', { name: reason }).click();
   await expect(page.getByText('its scope', { exact: true })).toBeVisible();
   await expect(page.getByText('When the harbour authority opens and closes the mouth, and how it says so.')).toBeVisible();
-  await patterns(page);
+  await patterns(page, { script: false });
   await shot(page, 'draft-without-script-1440');
   await page.getByRole('link', { name: 'Sailings stop in fog below 300 metres' }).click();
   await expect(page.locator('[data-prose] .altered .before > p')).toBeHidden();
   await page.locator('[data-prose] .altered summary').click();
   await expect(page.locator('[data-prose] .altered .before > p')).toBeVisible();
-  await patterns(page);
+  await patterns(page, { script: false });
   await page.getByRole('navigation', { name: 'Where this stands' }).getByRole('link', { name: 'A stopped sailing is refunded' }).click();
   await expect(page).toHaveURL(new RegExp(`/_/draft/${sites.fixture.draft}/service-refund/$`));
   await expect(page.getByRole('navigation', { name: 'Where this stands' }).getByRole('link', { name: 'A refund is claimed at the quay office' })).toContainText('removed');
+  await patterns(page, { script: false });
   await context.close();
 });
 

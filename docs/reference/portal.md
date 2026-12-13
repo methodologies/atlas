@@ -147,10 +147,12 @@ The main column, in order:
      `○` mark; a missing source keeps its count and its mark.
      Inside, the sources stand in groups, each under its heading, in this
      order: "Evidence", "Background", "Examples", "Implementation", "History",
-     and "Sources" for those without a role. Each line holds the source's
-     title, or its path or URL when it has none; " · " and its locator, when it
-     has one; its path under a title, for a local source; and its
-     [mark](#marks).
+     and "Sources" for those without a role. Each line gives the source's
+     title or, without one, its path or URL. The revision and locator follow
+     when given, as in "Crossing log · revision 2026-10 · locator Week 45".
+     A local source with a title shows its path underneath. The
+     [mark](#marks) comes last. The revision is the author's label. It
+     changes neither the link nor the comparison with the stamp.
 5. "Next" and the title of the next Point in reading order, a link. Reading
    order is each Tree's outline from its top Point down, Tree by Tree in the
    order of `atlas.json`. The last Point of a Tree leads to the top Point of
@@ -174,14 +176,19 @@ In order:
 2. "Facets seen from TREE", once for each Tree the attached Facets read
    through: each Facet said of this Point. In an export that does not hold that
    Tree: "Facets seen from a Tree not in this publication".
-3. "Refers to": the Points this Point's prose links to, under the titles of
+3. "Refers to": the Points this Point’s title or prose links to, under the titles of
    their Trees, leaving out those the outline above already shows.
-4. "Referred to by": the Points whose prose links to this Point, and the
+4. "Referred to by": the Points whose titles or prose link to this Point, and the
    Facets of other Trees that draw on it, under the titles of their Trees,
    leaving out what the outline already shows.
 
-Every name in the margin but the current Point carries `▸`
-([Two patterns](#two-patterns)). A part with nothing to list is left out.
+The current Point marks your place. Other names link to their pages
+and gain `▸` when [panels](#two-patterns) are available.
+A part with nothing to list is left out.
+When the [reference scan](sources.md#links) exceeds its 10,000-entry
+bound, a “Reference scan incomplete” notice stays in the Point margin
+even if the scan found no links. The notice also appears in panels and
+exports.
 
 ## A Facet
 
@@ -258,7 +265,11 @@ In order:
    interrupted apply needs recovery first" for a transaction that recovery
    rolls back; "the Atlas does not read whole" for an Atlas that does not;
    otherwise the Library's words, such as why a journal cannot be read. Then
-   " · prepared" and the moment.
+   " · prepared" and the moment. If a reference scan stops early, a notice
+   identifies which side reached the limit, before the change, after it
+   or both. Proposed Point and Facet margins repeat the notice, including
+   inside panels. The scan limit affects how many links are visible.
+   Readiness still describes the draft itself.
 3. When the change stamps sources, what it does, as on home.
 4. When the Atlas it was prepared against does not validate: "The Atlas it was
    prepared against does not validate: what differs is read from its files as
@@ -311,7 +322,10 @@ differs marked ([Marks](#marks)). A Point or Facet as proposed has the layout
 of its page in the Atlas as it is, with these additions:
 
 - Its own word before the kind line, and beside its name in every margin.
-- "Before" under the title, holding the title it had.
+- "Before" under a changed title, holding its earlier wording. When the
+  title's links change, the page lists the proposed destinations in order
+  and the earlier ones under "Before", even if the wording stays the same.
+  Destinations appear as text. "No title links" marks an empty list.
 - A changed standing: the new one marked "new", or the earlier one under
   "Before"; a removed one struck through and marked "removed".
 - In the prose, each top-level block that differs: a new block marked "new"; a
@@ -326,7 +340,25 @@ of its page in the Atlas as it is, with these additions:
   changed; an earlier block left unpaired is removed; a later one is new.
 - The uncertainty marked "new" or "removed", or with "Before".
 - The sources disclosure open when a source differs, each source that differs
-  marked "new", "removed" or "stamped", or with "Before".
+  marked "new", "removed" or "stamped", or with "Before". When two citations
+  at the same URI are paired, a revision change shows the earlier citation
+  under "Before", even if its stamp also changes. When the role changes,
+  the disclosure names the earlier role, as in "Before · Evidence" under
+  "Background", or "Before · No role" for a source that had none.
+  The Portal matches unchanged citations first, then ones that differ
+  only in stamp. If several copies
+  differ in stamp and there is no way to tell which one was added or removed,
+  the Portal leaves those copies unpaired. For the rest, consider all
+  matches by revision or locator together. Each citation must point to
+  just one partner and that partner must point only to it.
+
+  For example, a log cites Week 45 of the 2024 edition and Week 46 of the
+  2025 edition. If both weeks move to new editions, 2026 and 2027, each
+  keeps its own earlier edition under "Before" in either order. If Week 45
+  moves to 2025 instead, its week and its edition point to different
+  earlier citations. The Portal shows two additions and two removals.
+  Only a single citation left on each side can pair by URI alone. Replacing
+  one URI with another shows a removal and an addition.
 - In the margin, the Points and Facets the change removes around it, struck
   through. A Point that moved shows where it stood before, after the Tree's
   outline: "Before in TREE, under" and the Points that stood above it, or
@@ -398,10 +430,11 @@ Every name on every page follows one of two patterns.
   the prose, the title of an opened panel, Next, every name on home, in
   Outline, in search results and on a proposed change's page, a source's name,
   and every name under "Cited by".
-- **Open.** A name with `▸` stands in a margin. It is a link to the page of
-  what it names. With the script, a plain click or Enter opens it here instead:
-  as a panel in the main column, under the Point whose margin named it. A click
-  with a modifier key, or with another button, follows the link.
+- **Open.** A margin name starts as an underlined link. When the script
+  can open it here, `▸` replaces the underline. A plain click or Enter
+  opens a panel below the prose and moves keyboard focus to its linked
+  title. Moving focus elsewhere while the page loads leaves it there.
+  Modified clicks keep their usual browser behavior.
 
 A panel holds the kind line, with the Tree's title before a Point's kind, and
 "Close"; the title, a link to its page; the prose and the foot; and its own
@@ -413,8 +446,8 @@ open item. Panels nest. Each nested panel stands inside the one that opened
 it.
 
 The address's fragment names the chain of what is open ([Addresses](#addresses)).
-A page loaded with such a fragment opens that chain. When a panel's page cannot
-be fetched, the browser goes to the page.
+Loading that address restores the chain without taking keyboard focus.
+If a panel cannot load, the browser follows the original link.
 
 The one exception is a source's page: its margin opens nothing, and its names
 go.
@@ -449,13 +482,20 @@ Each result is a link to its page and shows, in order:
   "TREE · Observation · 20 September 2026", or "TREE · Facet, seen from VIA"
   ("a Tree not in this publication" in an export that does not hold it);
 - its title;
-- the Library's excerpt of its text around the first match, with Markdown
-  marks taken out and "…" where it was cut.
+- a body excerpt around the first matching word, or the start of the body
+  when no word in it matches. Markdown marks are removed. When uncertainty
+  matches and the body does not, the excerpt instead shows “Uncertainty · ”
+  and the matching passage from that field in plain text. “…” marks a cut
+  at either end.
 
-When more records match than are listed, the list ends with "12 of 167 shown"
-(the real numbers); the line is neither a result nor a link. When none match:
-"No Point or Facet holds those words." A click outside the field closes the
-list.
+When more records match, the list ends with the number shown and the
+total, such as “12 of 167 shown”. A completed search with no matches
+says “No matching Points or Facets. Try another term.”
+
+If the search index or ranking code fails to load, the field keeps the
+query and the list says “Search unavailable.” Press Enter in the field
+to retry or follow **Browse Outline** to the Trees on Home. Clicking
+outside dismisses the list.
 
 ## Keyboard
 
@@ -464,7 +504,7 @@ list.
 | Tab | anywhere | moves through links and controls in the order of the page |
 | Enter | a link or a margin name | goes; with the script a margin name opens or closes its panel |
 | `/` | anywhere but a text field | puts the focus in the search field |
-| Enter | the search field | goes to the first result |
+| Enter | the search field | goes to the first result or retries an unavailable search |
 | Down, Up | the search field and its results | moves through the results; past either end, back to the field |
 | Escape | the search field or its results | empties the field, closes the list and leaves the field |
 | Escape | Outline or Help open | closes the dialog |

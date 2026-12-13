@@ -112,10 +112,13 @@ function supporting(atlas, selected, request) {
   }).sort((left, right) => order.get(left.point.id) - order.get(right.point.id));
 }
 
-function relatedFacets(atlas, readings) {
+function readFacets(atlas, readings, matches) {
   const points = new Set(readings.map(({ point }) => point.id));
   const ancestors = new Set(readings.flatMap(({ point }) => (point.ancestors ?? []).map((item) => item.id)));
-  return atlas.facets.flatMap((facet) => {
+  // Replacing a Map entry preserves the Facet's lexical rank as it gains reasons.
+  const facetKey = facet => `${facet.tree}/${facet.id}`;
+  const facets = new Map(matches.map(match => [facetKey(match.facet), match]));
+  for (const facet of atlas.facets) {
     const reasons = [];
     if (points.has(facet.on)) reasons.push({ kind: 'attached-point', point: facet.on });
     else if (ancestors.has(facet.on)) reasons.push({
@@ -126,8 +129,14 @@ function relatedFacets(atlas, readings) {
       if (points.has(target)) reasons.push({ kind: 'incoming-point-reference', point: target });
       else if (ancestors.has(target)) reasons.push({ kind: 'incoming-ancestor-point-reference', point: target });
     }
-    return reasons.length ? [{ facet: copy(facet), reasons }] : [];
-  });
+    if (!reasons.length) continue;
+    const key = facetKey(facet);
+    const match = facets.get(key);
+    facets.set(key, match
+      ? { ...match, reasons: [...match.reasons, ...reasons] }
+      : { facet: copy(facet), reasons });
+  }
+  return [...facets.values()];
 }
 
 /** Suggest authored reading context and lexical candidates for review. */
@@ -175,8 +184,7 @@ export function route(view, input) {
   const details = request.mode === 'discover' ? [] : supporting(atlas, initialSelection, request);
   // Facets form one stable section across all supporting pages. Their reasons
   // identify an attachment even when that supporting Point is on another page.
-  const related = request.mode === 'discover' ? [] : relatedFacets(atlas, [...initialSelection, ...details]);
-  const facets = [...facetMatches, ...related.filter(item => !facetMatches.some(match => match.facet.tree === item.facet.tree && match.facet.id === item.facet.id))];
+  const facets = request.mode === 'discover' ? facetMatches : readFacets(atlas, [...initialSelection, ...details], facetMatches);
   const sections = { selected: matches, supporting: details, facets };
   if (request.cursor) argument(request.cursor.offset <= sections[request.cursor.section].length, 'cursor offset exceeds the selected section.');
   const pages = {}, bounds = { limit: request.limit }, next = {};

@@ -1,0 +1,10 @@
+{
+  "id": "operations",
+  "title": "Room and staffing",
+  "scope": "Which dates have full written cover and what prevents the others from going ahead.",
+  "base": "coverage",
+  "children": [
+    {"point": "staffing"},
+    {"point": "availability"}
+  ]
+}

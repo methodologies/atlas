@@ -1,13 +1,14 @@
 # Read an Atlas
 
-Use this guide when you want to understand a project from its Atlas.
+Use the Atlas to pick up a project from a previous session. Start at
+the top for an overview or find a specific claim and follow it back
+to the evidence.
 
-The steps follow the question the shipped example answers: when can a writer
-trust that an offline note is saved, and what does that say about other
-devices? The [example's README](../../examples/README.md) follows the same
-answer. [The Portal](../explanation/the-portal.md) explains why the Portal is
-built as it is, and the [Portal reference](../reference/portal.md) gives every
-page, label, address and key.
+In [Offline Notes](../../examples/README.md#offline-notes), trace what
+a writer can rely on after saving a note and what remains unknown about
+other devices. Follow the same path in [the Portal](../explanation/the-portal.md)
+or with an agent. The [Portal reference](../reference/portal.md) lists
+every page, label, address and key.
 
 ## Open the Portal
 
@@ -58,17 +59,43 @@ Home lists each Tree: its title, its top Point, which states the claim the
 whole Tree makes, the Tree's scope, and a line such as "2 Points" that opens
 the Tree's outline.
 
-To read an account from its top claim down, choose its top Point. In the
-example, under Product experience, choose "Writers can keep working on notes
-when the connection drops".
+Choose the top Point to read an account from the beginning. In Offline
+Notes, open **Writers need to keep working when the connection drops**
+under **Product experience**.
 
-To start from a question, search. Press `/` and type a word of your question.
-Each result shows its Tree and kind, its title and an excerpt; choose by the
-title, and read the excerpt only as a lead. Searching for `receipt` lists
-"Delivery is reported only after the server acknowledges the same revision"
-fourth, as "Storage and delivery · Decision · selected". Search matches
-words, so finding nothing does not mean the Atlas says nothing about it. Search
-needs the page's script; without it, use [Outline](#jump-with-outline).
+Press `/` to search. Try `receipt` and open **A receipt confirms server
+acceptance of one revision**, marked **Storage and delivery · Decision ·
+selected**. Read the full Point before relying on the excerpt. A result
+marked **Uncertainty** shows where the search matched a qualification.
+
+Search matches words. When a search misses, try another term or browse
+the [Outline](#jump-with-outline). The Outline also works with scripts off.
+
+## Give an agent the path to a Point
+
+An agent can follow the same outline or enter at a search result.
+Ask it to explain the wording for a saved edit and trace that
+wording to the condition that permits it.
+
+From a source checkout, read the selected Point with its path.
+
+```sh
+echo '{"point":"delivery-promise","detail":"overview"}' | pnpm atlas --root examples/offline-notes route -
+```
+
+In `orientation`, the Base explains why writers need to work offline.
+The next Point limits the promise to reopening after a normal close.
+The selected Point gives the rule for **Sent for sync**. Only a receipt
+for the same revision permits that message.
+
+Two Facets accompany the path. One links the selected wording to the
+receipt rule. The other limits what a restart trial established about
+the broader offline promise. Check where each Facet attaches before
+using it to support an answer.
+
+Use [Route](../reference/reading.md#route) with `orientation: "compact"`
+for a shorter path of titles and references. Open any Point whose
+conditions could change your answer.
 
 ## Read a Point
 
@@ -87,7 +114,7 @@ A Point's page holds, from the top:
 - "Next": the next Point in reading order, or at the end of a Tree "Next, in"
   and the next Tree's title.
 
-In the example, open "Offline work stays on the current device" and read its
+In the example, open "A saved note should reopen offline after a normal close" and read its
 Uncertainty: only one normal restart has been observed. Its prose links to
 the wording decision and to the Facet that says what that limit means.
 
@@ -108,14 +135,13 @@ Point stands:
 "Refers to" and "Referred to by" leave out what the outline above already
 shows.
 
-Every name in the margin but the current Point carries `▸` and opens here.
-Choose one and what it names opens under the prose as a panel, with its own
-margin and "Close"; its mark turns to `▾`. A name in a panel's margin opens a panel inside that one.
-Escape closes the innermost panel. The address in your browser names what is
-open, so a link to it opens the same panels. To go to the page instead, choose
-the panel's title, or click the name with a modifier key.
+An underlined name goes to its page. Choose a name marked `▸` to read
+it here. Its mark turns to `▾` and focus moves to the panel's title.
+Follow the title to the full page or open another panel from its margin.
+Escape closes the innermost panel and returns you to the name that
+opened it. Copy the address to reopen the same panels.
 
-In the example, on "Offline work stays on the current device":
+In the example, on "A saved note should reopen offline after a normal close":
 
 1. Under "Facets seen from Storage and delivery", open "The offline promise
    rests on one normal restart". Its panel reads "Product experience · Facet,
@@ -174,13 +200,13 @@ marked. Help also lists "new", "changed", "removed"
 and "stamped": those mark what differs under a
 [proposed change](ask-for-a-change.md#read-the-proposed-change), not a source.
 
-In the example, open "One trial reopened an offline note after a normal
-restart" and its "2 sources": the trial's conditions and its limits, both in
-`sources/trial.md`. Choose the second to read the Limits section: the run
-did not interrupt a write, cut power or reconnect, so it supports a narrow
-result, not crash recovery or delivery.
+In Offline Notes, open **One trial reopened an offline note after a normal
+restart**. Expand **2 sources**. The first cites `sources/trial.md` as a
+whole. The heading gives the date and **Conditions and result** describes
+a normal close and restart on the same device. The second goes directly
+to **Limits**, which records what the trial left untested.
 
-You have the example's answer from Points in both Trees: a local save, one
-observed normal restart and a server receipt each establish something
-different, and none of them says that another device has the note. Each
-statement carries the limits its Point keeps and the sources it rests on.
+The two Trees now give you three distinct conclusions. A local save
+records work on this device. One saved note survived a normal restart.
+A receipt for a revision confirms server acceptance of that revision.
+Whether another device has downloaded it remains open.

@@ -1,39 +1,35 @@
 # How changes land
 
-The agent that keeps an Atlas does not edit the Atlas's files where they
-stand. It writes the change as files elsewhere, Atlas prepares it as a draft,
-the owner reads it, and one operation writes it. This page explains why each
-step is there. The rules are in the [operations
-contract](../../spec/spec/OPERATIONS.md#prepared-changes-and-recovery);
-the guide gives the agent the same path as instructions ([Change: prepare
-whole, review, apply](../../spec/OPERATING.md#change-prepare-whole-review-apply)).
+An agent prepares a draft while readers continue to see the Atlas as it
+stands. The owner reads the proposal and decides whether to authorize that
+exact revision. Only [apply and recovery](../../spec/spec/OPERATIONS.md#prepared-changes-and-recovery)
+write the Atlas's records. The [operating guide](../../spec/OPERATING.md#change-prepare-whole-review-apply)
+gives the agent the steps.
 
 ## The agent edits a copy
 
-Two operations write the Atlas's files: applying a draft, and recovering after
-an interrupted apply. The guide tells the agent not to edit the Atlas in
-place. For anything larger than a small edit, the agent works on a candidate
-instead: a folder that holds the whole proposed Atlas.
-[`candidate`](../reference/cli.md#candidate) writes a fresh copy of the
-Atlas's records into `.atlas-candidate/` at the Atlas root for that, replacing
-what the folder held, and records in private state which Atlas it copied. No
-reader captures that folder, so what the agent writes there is not part of the
-Atlas anyone reads. A copy holds the whole Atlas as it was at one moment, and
-what is prepared from it is every difference from the Atlas as it is now: a
-copy of an earlier Atlas would propose to undo whatever was applied since. So
-preparing from the folder is refused as stale once the Atlas has changed, or
-when no record says which Atlas it was copied from, as after a copy that
-stopped partway; the agent then takes a fresh copy ([Prepared changes and
-recovery](../../spec/spec/OPERATIONS.md#prepared-changes-and-recovery)).
+For a larger change the agent edits a candidate, a folder holding the
+whole proposed Atlas. [`candidate`](../reference/cli.md#candidate) replaces
+the contents of `.atlas-candidate/` at the Atlas root with a fresh copy of
+the records. Readers skip that folder. The agent can edit ordinary files
+there with its own tools.
 
-The copy lets an agent work with ordinary files and its own tools while the
-Atlas stays as it was. It edits the copy, asks
-[`validate --from`](../reference/cli.md#validate) what preparing it would
-report, and gives the folder to [`prepare`](../reference/cli.md#prepare). A
-candidate may also be a folder outside the Atlas and its private state. Files
-in it that are not records of an Atlas are not part of the change; those that
-differ from the Atlas's own, or have no counterpart there, are reported as left
-out, so nothing an author edited disappears without a word.
+[`prepare`](../reference/cli.md#prepare) compares the copy with the current
+Atlas. A record missing from the copy becomes a proposed removal. An old
+copy could therefore undo a recent addition. Atlas records the original
+content identity in private state once the copy is complete. If the Atlas
+has changed or that record is missing, Atlas [refuses the folder as
+stale](../../spec/spec/OPERATIONS.md#prepared-changes-and-recovery)
+and the agent starts from a fresh copy.
+A [candidate outside the Atlas and private state](../reference/changes.md#candidate-directories)
+has no such record.
+
+Only Atlas records enter the change. [`validate --from`](../reference/cli.md#validate)
+previews what `prepare` would include. Both list a new or edited
+`sources/brief.md` in `ignored`. An identical copy goes unlisted.
+The draft carries no edit to the brief. The next `candidate` replaces the
+folder, so an agent authorized to change the brief saves those edits
+separately in the project.
 
 ## A change is prepared whole
 
@@ -48,13 +44,14 @@ changes and recovery](../../spec/spec/OPERATIONS.md#prepared-changes-and-recover
 
 ## A draft holds the change and its reason
 
-Preparation computes the complete content before and after, the identity of
-the Atlas it started from and the validation result, and saves them with a
-reason as a draft ([Prepared changes and
-recovery](../../spec/spec/OPERATIONS.md#prepared-changes-and-recovery)).
-A draft that does not validate is saved too, so it can be read and repaired,
-but it cannot be applied. Drafts survive a restart, and each has a revision
-that identifies its complete saved content.
+A [draft](../../spec/spec/OPERATIONS.md#prepared-changes-and-recovery)
+holds each changed file's complete contents before and after, the original
+Atlas's identity, the validation result and a reason. The CLI and MCP
+server save the draft when they prepare a change. In the
+[Library](../how-to/use-the-library.md#prepare-and-apply-a-change),
+`prepareChange` returns a plan and `saveDraft` saves it. An invalid draft
+can be read and repaired but cannot be applied. Drafts survive a restart.
+Each revision identifies the draft's complete saved content.
 
 The reason travels with the draft and is what the owner reads first. The guide
 asks the agent to state in it what changed, what was removed and where its
@@ -62,27 +59,42 @@ meaning now lives, and what was left unresolved.
 
 ## The owner reviews by reading
 
-The effects of a draft name every record it adds, changes or removes, and what
-else to read because of it, such as the Points above each changed Point and
-the Facets that bear on it ([Prepared changes and
-recovery](../../spec/spec/OPERATIONS.md#prepared-changes-and-recovery)).
-These are leads to read, not proof of every consequence. The owner reads them
-where they read the Atlas: the local Portal gives each draft a page. When the
-candidate validates, the whole Atlas reads as proposed under it, with what
-differs marked; when it does not, the page shows its diagnostics and the files
-that differ ([The Portal](the-portal.md)).
+The [draft review](../../spec/spec/OPERATIONS.md#prepared-changes-and-recovery)
+names each record added, changed or removed, the Points above a changed
+Point and the Facets attached to it or targeting it. When the candidate
+validates, the [Portal](the-portal.md#a-proposed-change-read-like-the-atlas)
+shows the whole proposed Atlas with differences marked. Otherwise it shows
+diagnostics and the files that differ.
 
-On a copy of the example in `examples/offline-notes`, a change that adds a
-clause to one sentence of "Delivery is reported only after the server
-acknowledges the same revision" reads like this. Its page says "Ready to
-apply". Under "What differs", Storage and delivery shows that Point marked
-"changed". Under "What else to read" stand the Point above it, "Saving on the
-device and delivery to the server are separate outcomes", and Product
-experience's Facet "The delivery wording depends on the receipt rule", which
-draws on the changed Point from the other Tree. The Point's page as proposed
-shows the changed paragraph, with its earlier text behind "Before".
+Suppose a draft in Offline Notes clarifies [A receipt confirms server
+acceptance of one revision](../../examples/offline-notes/trees/architecture/points/sync.md).
+Even if the receipt for revision 7 arrives after the writer saves revision 8,
+it confirms only revision 7. Under “What differs” the Portal marks the
+receipt rule as changed. “Before” shows the earlier paragraph. “What else
+to read” names [the Point above it](../../examples/offline-notes/trees/architecture/points/purpose.md)
+and Product's [Facet on delivery wording](../../examples/offline-notes/trees/product/facets/delivery.md).
+
+The reviewer follows that unchanged Facet from its target, the receipt
+rule, to its host, [Product's wording decision](../../examples/offline-notes/trees/product/points/promise.md).
+The decision can stand. It already tells a reader who starts there that
+“Sent for sync” requires a receipt for the very revision on screen.
+
+The [reference scan](../reference/changes.md#the-summary) finds direct
+Markdown links to changed Points and Facets. The host's link to the rule
+goes through the Facet. The [full review](../reference/changes.md#the-full-review)
+includes the host even though the rule's `mentionedBy` list omits it.
+If a scan stops early, `effects.limits` identifies which version of the
+Atlas was only partly scanned. Both the full review and the last page of
+the summary can report an incomplete scan.
+The scan reads no cited source and cannot establish every consequence.
 
 ## Apply at the revision that was read
+
+A ready draft still needs authorization. If the Atlas has adopted
+[Checks](keeping-it-true.md#checks), a reviewer also verifies them against
+the exact proposal. The owner needs a pass for every applicable required
+Check before the change can go ahead. Atlas validates the records. The
+reviewer supplies the evidence and judgment.
 
 Applying works only on the Atlas the caller selected and the exact draft
 revision the caller names. It validates the paths, the plan and the complete
@@ -91,15 +103,17 @@ when the draft was prepared before it writes the first one. Concurrent writers
 are kept apart by an exclusive lock ([Prepared changes and
 recovery](../../spec/spec/OPERATIONS.md#prepared-changes-and-recovery)).
 
-Two checks keep what was read and what is written the same. If the draft is
-not at the revision given, the one that was read, the apply is refused
-(`STALE_DRAFT`). If the Atlas changed after the draft was prepared, the apply
-is refused too (`STALE`), and the draft's page in the Portal says it is stale;
-the agent prepares the change again. A refusal at the start writes nothing. A
-change found once the writes have begun stops the apply as interrupted
-instead, described below ([Apply](../reference/changes.md#apply)). A completed
-apply removes its draft and its journal, and says so when it could not remove
-the draft.
+The caller supplies the revision the owner authorized. If someone saves
+a new revision under the same ID, the earlier authorization no longer
+applies. Atlas refuses the old revision with `STALE_DRAFT`. If the Atlas
+has changed since preparation, the Portal marks the draft stale, apply
+fails with `STALE` and the agent prepares a new draft.
+
+A refusal at the start leaves the records untouched. A change detected
+after writing starts [interrupts the apply](../reference/changes.md#apply).
+A completed apply tries to remove its draft and then its journal. The
+result reports whether the draft was removed. The journal may remain in
+either case.
 
 ## When an apply is interrupted
 
@@ -114,17 +128,17 @@ given back its original bytes, whoever wrote them; a file that holds
 anything else is never overwritten
 (`RECOVERY_CONFLICT`; [Recover](../reference/changes.md#recover)).
 
-Until that transaction is recovered, the Atlas takes no other apply, of that
-draft or of any other. Recovery restores the Atlas the transaction started
-from, so an apply made before it would be undone by it. This holds for a
-transaction whose journal lists no file written, too: a process that stopped
-may have written a file it did not yet record, and recovery checks every file
-of the change, restoring each it finds holding the proposed bytes. A journal
-is kept only while its transaction is unfinished: a completed apply removes
-it, since nothing is left to recover, and so does a finished rollback. A
-rollback is not a completion. Once recovery has restored the Atlas the draft was prepared
-against, the draft can be applied again; if another file changed in the
-meantime, the draft is stale and is prepared again ([Prepared changes and
+Until that transaction is recovered, the Atlas takes no other apply.
+Another apply could write a file that recovery needs to restore. Even a
+journal that lists no written files can require recovery. A process may
+have stopped between writing a file and recording the write. Recovery
+checks every file of the change.
+
+The journal can remain if cleanup fails or stops. Its phase tells you
+whether there is work to roll back. A finished rollback restores the
+affected files. If the whole Atlas matches the draft's baseline, you can
+apply the draft again. If another file changed in the meantime, the draft
+is stale and is prepared again ([Prepared changes and
 recovery](../../spec/spec/OPERATIONS.md#prepared-changes-and-recovery)).
 [Recover an interrupted apply](../how-to/recover-an-apply.md) gives the steps.
 

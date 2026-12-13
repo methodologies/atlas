@@ -1,20 +1,17 @@
 ---
-{"id":"storage-purpose","sources":[{"uri":"sources/brief.md","title":"Fictional product brief","role":"background","sha256":"29d66f96b04b298fafe587351b1dd6bb538a54aab60d778ec2872f615c38780c"}],"uncertainty":"How storage fails, how conflicting revisions are resolved and how a receipt is validated are not yet explained or verified."}
+{"id":"storage-purpose","sources":[{"uri":"sources/brief.md","title":"Fictional product brief","role":"evidence","sha256":"389cbeb5b4242ba74879c49cc0735511e8e5cf862567c12f31ae08e6232a08dc"}],"uncertainty":"How storage fails, how conflicting revisions are resolved and how a receipt is validated are not yet explained or verified."}
 ---
 # Saving on the device and delivery to the server are separate outcomes
 
-Two questions follow a note through the app. Can this device reopen it? Has a
-server accepted this revision for delivery? The first is local persistence,
-the second synchronization. A lost connection delays the second; it must not
-stop the first.
+The [brief](../../../sources/brief.md) calls for saving to work offline.
+Delivery can wait for a connection. The evidence for the two parts of
+that design differs.
 
-This account keeps one Point for each, and they have different standing. [One
-trial reopened an offline note](local.md) is a dated observation of a single
-normal restart. [Delivery is reported only after a receipt](sync.md) is a
-selected rule with no implementation evidence yet. Read together, they say
-what the app has shown and what it has only chosen.
+In [one normal restart](local.md), saved text reappeared on the same
+device while it was offline. Recovery after an unexpected exit remains
+open. The [receipt rule](sync.md) specifies how to recognize server
+acceptance of an edit. No trial here exercises that rule or checks a
+second device.
 
-[Product's account](../../product/points/purpose.md) explains why a writer
-needs to see the two outcomes apart. The [fictional
-brief](../../../sources/brief.md) supplies the requirements. Storage failures,
-conflicting revisions and receipt validation are not explained here yet.
+[Product experience](../../product/points/purpose.md) uses this
+distinction to explain what a local save lets a writer rely on.

@@ -1,15 +1,16 @@
-import { searchAtlas, validateSource, readRecords } from './model.mjs';
+import { validateSource, readRecords } from './model.mjs';
+import { frequentTerms, searchPage } from './search.mjs';
 import { inspectChange } from './authoring.mjs';
 import { referenceIndex } from './references.mjs';
+import { markdownTitleLinks } from './frontmatter.mjs';
 
 const copy = (value) => value === undefined ? undefined : structuredClone(value);
 const same = (left, right) => JSON.stringify(left) === JSON.stringify(right);
 const accepted = (view) => view?.format === 'atlas.view/1' && view.status === 'ready' && view.atlas;
 const ID = /^[a-z0-9][a-z0-9-]{0,99}$/;
-const STOP = new Set('a an and are as at be been but by can could for from has have in into is it its may not of on or our should that the their then there these this to was were will with would'.split(' '));
 const LIMITS = [
   'Candidates and impact paths support review. The author decides identity and how incoming information changes the account.',
-  'Source content requires separate reading and verification. Absorb uses the supplied text and references.',
+  'Inspection reads no sources. An exact URI can cite another revision, locator or role. Check the cited material before drawing a conclusion.',
   'Impact review follows recorded relationships. Additional consequences may require investigation.',
 ];
 /** What every review of a draft covers and what it does not. */
@@ -38,19 +39,92 @@ function text(value, label, maximum = 16384) {
 }
 
 function source(value) {
-  const validation = validateSource(value);
+  // Validate the same enumerable fields the inspection returns and compares.
+  const snapshot = value && typeof value === 'object' && !Array.isArray(value) ? { ...value } : value;
+  const validation = validateSource(snapshot);
   argument(validation.valid, `Invalid source: ${validation.diagnostics.map((item) => item.message).join(' ')}`);
-  return copy(value);
+  return snapshot;
 }
 
-function termsFrom(incoming) {
-  const frequencies = new Map();
-  for (const match of incoming.toLocaleLowerCase('en').matchAll(/[\p{L}\p{N}][\p{L}\p{N}-]*/gu)) {
-    const term = match[0];
-    if (term.length > 1 && term.length <= 100 && !STOP.has(term)) frequencies.set(term, (frequencies.get(term) ?? 0) + 1);
+const SEARCH_WINDOW = 100;
+const cited = entry => entry.reasons[0]?.kind === 'exact-source-uri';
+
+// Search each kind separately. The word window must never hide a citation.
+// Paths are unique in a capture even when different Trees use the same Facet ID.
+function directMatches(records, query, tree, uri) {
+  const page = searchPage(records, { query, tree, limit: SEARCH_WINDOW });
+  const byPath = new Map(page.results.map(({ path, score, matches, reason }) => [path, {
+    kind: 'lexical-candidate', score, matches, explanation: reason,
+  }]));
+  const exact = [], words = [];
+  const positions = new Map(page.results.map(({ path }, index) => [path, index]));
+  for (const record of records) {
+    if (tree && record.tree !== tree) continue;
+    const sourceIndexes = [];
+    record.sources?.forEach((source, index) => { if (source.uri === uri) sourceIndexes.push(index); });
+    const word = byPath.get(record.path);
+    if (!sourceIndexes.length && !word) continue;
+    const reasons = [];
+    if (sourceIndexes.length) reasons.push({ kind: 'exact-source-uri', uri, sourceIndexes });
+    if (word) reasons.push(word);
+    const list = sourceIndexes.length ? exact : words;
+    list.push({ record, reasons });
   }
-  return [...frequencies].sort((left, right) => right[1] - left[1] || (left[0] < right[0] ? -1 : left[0] > right[0] ? 1 : 0))
-    .slice(0, 32).map(([term]) => term);
+  // Within each group keep the word ranking, then capture order for citation-only matches.
+  const rank = entry => positions.get(entry.record.path) ?? SEARCH_WINDOW;
+  const ranked = list => list.sort((a, b) => rank(a) - rank(b));
+  return { entries: [...ranked(exact), ...ranked(words)], count: page.results.length, available: page.available };
+}
+
+function relatedInterpretations(atlas, direct, candidates) {
+  const ids = new Set(candidates.map(({ point }) => point.id));
+  const entries = new Map(direct.map(({ record, reasons }) => [record.path, { facet: record, reasons }]));
+  for (const facet of atlas.facets) {
+    const reasons = [];
+    if (ids.has(facet.on)) reasons.push({ kind: 'attached-candidate', point: facet.on });
+    for (const target of facet.targets) if (ids.has(target)) reasons.push({ kind: 'incoming-candidate-reference', point: target });
+    if (!reasons.length) continue;
+    const match = entries.get(facet.path);
+    if (match) match.reasons.push(...reasons);
+    else entries.set(facet.path, { facet, reasons });
+  }
+  return [...entries.values()];
+}
+
+function possibleOwners(atlas, treeId, terms, pointMatches, facetMatches, limit) {
+  const byTree = new Map();
+  function add(entries, kind) {
+    for (const entry of entries) {
+      const { tree, id } = entry.record;
+      if (!byTree.has(tree)) byTree.set(tree, { points: [], facets: [], cited: false });
+      const group = byTree.get(tree);
+      group[kind].push(id);
+      if (cited(entry)) group.cited = true;
+    }
+  }
+  add(pointMatches, 'points');
+  add(facetMatches, 'facets');
+
+  const owners = [];
+  for (const tree of atlas.trees) {
+    if (treeId && treeId !== tree.id) continue;
+    const fields = { title: tree.title, scope: tree.scope };
+    const matches = Object.entries(fields).flatMap(([field, value]) => terms.filter(term => value.normalize('NFKC').toLocaleLowerCase('und').includes(term)).map(term => ({ field, term })));
+    const reasons = [];
+    if (treeId) reasons.push({ kind: 'caller-selected-tree' });
+    if (matches.length) reasons.push({ kind: 'lexical-tree-scope', matches });
+    const group = byTree.get(tree.id);
+    if (group) {
+      const { points, facets } = group;
+      const reason = { kind: 'candidate-ownership', points: points.slice(0, limit) };
+      if (facets.length) reason.facets = facets.slice(0, limit);
+      if (points.length > limit) reason.omittedPoints = points.length - limit;
+      if (facets.length > limit) reason.omittedFacets = facets.length - limit;
+      reasons.push(reason);
+    }
+    if (reasons.length) owners.push({ tree, reasons, priority: group?.cited ? 0 : group ? 1 : 2 });
+  }
+  return owners.sort((a, b) => a.priority - b.priority);
 }
 
 /** Inspect incoming material without making an integration decision or preparing writes. */
@@ -67,39 +141,29 @@ export function inspectAbsorb(view, input) {
   const atlas = accepted(view);
   if (!atlas) return { ...result, diagnostics: copy(view?.diagnostics ?? []), reason: 'A valid normalized Atlas is required.' };
   if (input.tree && !atlas.trees.some((tree) => tree.id === input.tree)) return { ...result, status: 'missing', reason: 'The requested owning Tree does not exist.' };
-  const terms = termsFrom(input.text);
-  const matches = terms.length ? searchAtlas(view, { query: terms.join(' '), tree: input.tree, limit: 100 }) : [];
-  const candidates = matches.slice(0, limit).map(({ score, matches: lexicalMatches, reason, ...point }) => ({
-    point: copy(point), reasons: [{ kind: 'lexical-candidate', score, matches: copy(lexicalMatches), explanation: reason }],
-  }));
-  const candidateIds = new Set(candidates.map(({ point }) => point.id));
-  const owners = atlas.trees.flatMap((tree) => {
-    if (input.tree && input.tree !== tree.id) return [];
-    const fields = { title: tree.title, scope: tree.scope };
-    const matches = Object.entries(fields).flatMap(([field, value]) => terms.filter((term) => value.toLocaleLowerCase('en').includes(term)).map((term) => ({ field, term })));
-    const pointIds = candidates.filter(({ point }) => point.tree === tree.id).map(({ point }) => point.id);
-    const reasons = [];
-    if (input.tree) reasons.push({ kind: 'caller-selected-tree' });
-    if (matches.length) reasons.push({ kind: 'lexical-tree-scope', matches });
-    if (pointIds.length) reasons.push({ kind: 'candidate-ownership', points: pointIds });
-    return reasons.length ? [{ tree: copy(tree), base: copy(atlas.points.find((point) => point.id === tree.base)), reasons }] : [];
-  });
-  const interpretations = atlas.facets.flatMap((facet) => {
-    const reasons = [];
-    if (candidateIds.has(facet.on)) reasons.push({ kind: 'attached-candidate', point: facet.on });
-    for (const target of facet.targets) if (candidateIds.has(target)) reasons.push({ kind: 'incoming-candidate-reference', point: target });
-    return reasons.length ? [{ facet: copy(facet), reasons }] : [];
-  });
+  const terms = frequentTerms(input.text), query = terms.join(' ');
+  const points = directMatches(atlas.points, query, input.tree, incomingSource.uri);
+  const facets = directMatches(atlas.facets, query, input.tree, incomingSource.uri);
+  const candidates = points.entries.slice(0, limit).map(({ record, reasons }) => ({ point: record, reasons }));
+  const related = relatedInterpretations(atlas, facets.entries, candidates);
+  const interpretations = related.slice(0, limit);
+  const owners = possibleOwners(atlas, input.tree, terms, points.entries, facets.entries, limit);
+  const count = entries => ({ available: entries.length, returned: Math.min(entries.length, limit) });
+  for (const [kind, page] of [['Point', points], ['Facet', facets]]) {
+    if (page.available > page.count) result.limits.push(`The word search used the first ${page.count} of ${page.available} ${kind} matches. The URI comparison covered every record in scope.`);
+  }
   return {
-    ...result, status: candidates.length || owners.length ? 'candidates' : 'no-candidates',
-    style: copy(atlas.style), terms, candidates, owners: owners.slice(0, limit), interpretations: interpretations.slice(0, limit),
-    bounds: { limit, searchWindow: 100, candidateWindowCount: matches.length, searchExhaustive: matches.length < 100,
-      owners: { available: owners.length, returned: Math.min(owners.length, limit) },
-      interpretations: { available: interpretations.length, returned: Math.min(interpretations.length, limit) } },
+    ...result, status: candidates.length || interpretations.length || owners.length ? 'candidates' : 'no-candidates',
+    style: copy(atlas.style), terms, candidates: copy(candidates),
+    owners: owners.slice(0, limit).map(({ tree, reasons }) => ({ tree: copy(tree), base: copy(atlas.points.find(point => point.id === tree.base)), reasons })),
+    interpretations: copy(interpretations),
+    bounds: { limit, searchWindow: SEARCH_WINDOW, candidateWindowCount: points.count, facetWindowCount: facets.count,
+      searchExhaustive: points.count === points.available && facets.count === facets.available,
+      candidates: count(points.entries), owners: count(owners), interpretations: count(related) },
   };
 }
 
-function pointChanges(before, after) {
+function pointChanges(before, after, titleLinks) {
   if (!before) return ['added'];
   if (!after) return ['removed'];
   const changes = [];
@@ -111,19 +175,32 @@ function pointChanges(before, after) {
   // Where the earlier Atlas does not place a Point, or cannot say its Tree, that part of its earlier place is not known and is not compared.
   if (before.path !== after.path || before.tree !== null && before.tree !== after.tree || before.ancestors !== null && !same(before.ancestors, after.ancestors)) changes.push('placement');
   // The title is the H1, the explanation the body beneath it: a sharper title alone changes the title.
-  if (before.title !== after.title) changes.push('title');
+  if (titleLinks || before.title !== after.title) changes.push('title');
   if (before.body !== after.body) changes.push('explanation');
   if (!same(before.sources, after.sources)) changes.push('sources');
   if (before.uncertainty !== after.uncertainty) changes.push('uncertainty');
   return changes;
 }
 
-function recordsChanged(before, after, key) {
+function compareTitles(before, after) {
+  const contents = view => new Map(view.files.map(file => [file.path, file.content]));
+  const left = contents(before), right = contents(after);
+  return (old, current) => {
+    const was = left.get(old.path), is = right.get(current.path);
+    if (was === is || typeof was !== 'string' || typeof is !== 'string') return;
+    const links = { before: markdownTitleLinks(was), after: markdownTitleLinks(is) };
+    if (!same(links.before, links.after)) return links;
+  };
+}
+
+function recordsChanged(before, after, key, compareLinks) {
   const left = new Map(before.map((record) => [key(record), record]));
   const right = new Map(after.map((record) => [key(record), record]));
   return [...new Set([...left.keys(), ...right.keys()])].sort().flatMap((id) => {
     const old = left.get(id) ?? null, current = right.get(id) ?? null;
-    return same(old, current) ? [] : [{ id, before: copy(old), after: copy(current) }];
+    const titleLinks = old && current && compareLinks?.(old, current);
+    if (!titleLinks && same(old, current)) return [];
+    return [{ id, before: copy(old), after: copy(current), ...(titleLinks ? { titleLinks } : {}) }];
   });
 }
 
@@ -197,10 +274,11 @@ export function reviewImpact(before, after) {
   const { atlas: left, unread } = readRecords(before);
   // A Point whose record differs only in its header's key order, or in an earlier place that is not known, is not changed.
   const known = (before, after) => ({ ...before, ...(before.tree === null ? { tree: after.tree } : {}), ...(before.ancestors === null ? { ancestors: after.ancestors } : {}) });
-  const changedPoints = recordsChanged(left.points, right.points, (point) => point.id)
-    .filter(({ before, after }) => !before || !after || canonical(known(before, after)) !== canonical(after))
-    .map((entry) => ({ ...entry, changes: pointChanges(entry.before, entry.after) }));
-  const changedFacets = recordsChanged(left.facets, right.facets, (facet) => `${facet.tree}/${facet.id}`);
+  const compareLinks = compareTitles(before, after);
+  const changedPoints = recordsChanged(left.points, right.points, (point) => point.id, compareLinks)
+    .filter(({ before, after, titleLinks }) => titleLinks || !before || !after || canonical(known(before, after)) !== canonical(after))
+    .map((entry) => ({ ...entry, changes: pointChanges(entry.before, entry.after, entry.titleLinks) }));
+  const changedFacets = recordsChanged(left.facets, right.facets, (facet) => `${facet.tree}/${facet.id}`, compareLinks);
   const changedTrees = recordsChanged(left.trees, right.trees, (tree) => tree.id);
   const changedChecks = recordsChanged(left.checks, right.checks, (check) => check.id);
   const styleBytes = (view) => view.files.find((file) => file.path === right.style.path)?.sha256;
@@ -218,6 +296,7 @@ export function reviewImpact(before, after) {
   const mentions = {}, indexes = {};
   for (const [side, view] of [['before', before], ['after', after]]) {
     const index = indexes[side] = referenceIndex(view, { limit: 10000 });
+    if (!index.bounds.exhaustive) result.limits.push(`The reference scan ${side} the change reached its 10,000-entry limit. Additional records may mention the changes.`);
     const cited = new Map();
     for (const reference of index.references) {
       if (reference.status !== 'resolved' || !['point', 'facet'].includes(reference.target?.kind)) continue;
@@ -233,7 +312,7 @@ export function reviewImpact(before, after) {
       const key = target.point ? `point:${target.point}` : `facet:${target.tree}/${target.facet}`;
       const citers = [...(cited.get(key)?.values() ?? [])];
       return { target, format: 'atlas.citers/1', status: index.status, identity: index.identity,
-        citers: citers.slice(0, 100), bounds: { available: citers.length, returned: Math.min(citers.length, 100), exhaustive: index.bounds.exhaustive && citers.length <= 100 }, limits: [...index.limits] };
+        citers, bounds: { available: citers.length, returned: citers.length, exhaustive: index.bounds.exhaustive }, limits: [...index.limits] };
     });
   }
   return { ...result, status: 'ready', changedPoints, changedFacets, changedTrees, changedChecks,

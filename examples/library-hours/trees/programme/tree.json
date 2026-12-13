@@ -1,0 +1,10 @@
+{
+  "id": "programme",
+  "title": "Evening hours",
+  "scope": "What Eastbank may tell visitors about the July trial and why it chose Wednesday evenings.",
+  "base": "visitors",
+  "children": [
+    {"point": "trial"},
+    {"point": "preference"}
+  ]
+}

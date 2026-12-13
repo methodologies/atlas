@@ -48,7 +48,7 @@ test('each address answers with its page or its asset, and nothing else is serve
   assert.equal(facet.status, 200);
   assert.match(facet.text, /<h1>The fog limit is the radar&#39;s reach<\/h1>/);
   assert.match(facet.text, /<link rel="stylesheet" href="\.\.\/\.\.\/\.\.\/\.\.\/_\/sheet\.css">/);
-  for (const [address, type, words] of [['/_/sheet.css', 'text/css', '--paper: #ffffff'], ['/_/reader.js', 'text/javascript', 'data-outline'], ['/_/search.js', 'text/javascript', 'export function searchPoints'], ['/_/search.json', 'application/json', '"service-fog"']]) {
+  for (const [address, type, words] of [['/_/sheet.css', 'text/css', '--sheet-paper: #ffffff'], ['/_/reader.js', 'text/javascript', 'data-outline'], ['/_/search.js', 'text/javascript', 'export function searchPoints'], ['/_/search.json', 'application/json', '"service-fog"']]) {
     const asset = await get(address);
     assert.equal(asset.status, 200, address);
     assert.equal(asset.headers['content-type'], `${type}; charset=utf-8`);
@@ -201,7 +201,7 @@ test('a page reflects the files on disk at the time of the request', async t => 
   assert.match((await get('/')).text, /Three crew sail every crossing/);
   assert.match((await get('/_/search.json')).text, /Three crew sail every crossing/);
   // A cited source is read when its page is asked for.
-  assert.match((await get('/service-base/')).text, /<a href="\.\.\/_\/source\/\?uri=sources%2Flog\.md">Crossing log<\/a><span class="loc"> · Week 45<\/span><span class="file">sources\/log\.md<\/span><\/li>/);
+  assert.match((await get('/service-base/')).text, /<a href="\.\.\/_\/source\/\?uri=sources%2Flog\.md">Crossing log<\/a><span class="loc"> · locator Week 45<\/span><span class="file">sources\/log\.md<\/span><\/li>/);
   await write('sources/log.md', '# Crossing log\n\nRewritten.\n');
   assert.match((await get('/service-base/')).text, /sources\/log\.md<\/span><span class="red flag"><span aria-hidden="true">△ <\/span>changed since this was checked<\/span><\/li>/);
   await remove('sources/log.md');

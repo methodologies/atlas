@@ -27,6 +27,7 @@ const doc = find('.doc');
 const items = holder => all(':scope > .row > .margin a.opens', holder);
 const opener = holder => items(holder).find(item => item.getAttribute('aria-expanded') === 'true');
 const named = holder => holder === doc ? find('[data-point]', doc)?.dataset.point : holder.dataset.panel;
+let opening = 0;
 
 /** Write the chain of opened things, outermost first, as the address's fragment. */
 function record() {
@@ -70,17 +71,22 @@ function panelOf(page, item, holder) {
 /** Open what a margin item names under the Point its margin belongs to; an item that is open closes. */
 async function open(item, jump = true) {
   const holder = item.closest('.panel') ?? doc;
+  const origin = document.activeElement, request = ++opening;
+  const current = () => holder.isConnected && request === opening;
   const wasOpen = item.getAttribute('aria-expanded') === 'true';
   shut(holder);
   if (wasOpen) { record(); return null; }
   let page;
-  try { page = await fetched(item.href); } catch { location.assign(item.href); return null; }
-  if (!holder.isConnected) return null;
-  shut(holder);
+  try { page = await fetched(item.href); } catch { if (current()) location.assign(item.href); return null; }
+  if (!current()) return null;
   const panel = holder.appendChild(panelOf(page, item, holder));
   item.setAttribute('aria-expanded', 'true');
   record();
-  if (jump) panel.scrollIntoView({ block: 'start' });
+  // A restored chain scrolls once, after the last panel. Leave focus alone there and if the reader has moved on.
+  if (jump && document.activeElement === origin) {
+    find('.point > h2 a', panel).focus({ preventScroll: true });
+    panel.scrollIntoView({ block: 'start' });
+  }
   return panel;
 }
 
@@ -94,7 +100,6 @@ function close(panel) {
 }
 
 if (doc) {
-  for (const item of items(doc)) item.setAttribute('aria-expanded', 'false');
   doc.addEventListener('click', event => {
     if (!plain(event)) return;
     const button = event.target.closest('.close'), item = event.target.closest('a.opens');
@@ -105,6 +110,7 @@ if (doc) {
     const innermost = all('.panel', doc).at(-1);
     if (event.key === 'Escape' && innermost && !find('dialog[open]')) close(innermost);
   });
+  for (const item of items(doc)) item.setAttribute('aria-expanded', 'false');
 }
 
 // ── Outline and Help: a part of another page, laid over this one ────────────────────────────
@@ -141,6 +147,8 @@ function layer(link, kind, take, place = () => null) {
 // Outline: the Trees and their outlines, taken from home, with the reader's place marked: this page's Point, marked;
 // on a Facet's page, the Point it is said of, unmarked.
 layer(find('[data-outline]'), 'whole', page => find('[data-accounts]', page), dialog => {
+  // Only home owns this target. A source page may already have a heading named "outline".
+  find('[data-accounts]', dialog).removeAttribute('id');
   const place = id => id && all('a[data-id]', dialog).find(point => point.dataset.id === id);
   const here = place(find('[data-point]')?.dataset.point), near = here ?? place(find('[data-said]')?.dataset.said);
   here?.setAttribute('aria-current', 'page');
@@ -152,12 +160,16 @@ layer(find('.strip .help'), 'help', page => find('[data-help]', page));
 
 // ── Search: the Library's own ranking over the Points and Facets, loaded when the field is first used ──
 // Each result shows its Tree and its kind, as its panel does: a Point's Type and standing, or Point, or the Tree a Facet
-// is seen from; then its title; then the Library's excerpt of its text around the first match, with the marks of
-// Markdown that would read as noise taken out, and … where it was cut. When more match than are shown, the list ends by
-// saying so.
+// is seen from, its title and the Library's excerpt. A match in uncertainty can be the only reason for a hit.
+// Keep that text plain and identify the field. Body excerpts omit Markdown marks.
 
 const plainly = text => text.replace(/\]\([^)]*\)?/g, '').replace(/!?\[|\]|\*+|`|(?<!\w)_+|_+(?!\w)/g, '').replace(/^#+\s*/gm, '').replace(/\||(?<!\S)[-:]{3,}(?!\S)/g, ' ').replace(/\s+/g, ' ').trim();
-const excerpt = ({ text, start, end, totalLength }) => `${start ? '… ' : ''}${plainly(text)}${end < totalLength ? ' …' : ''}`;
+function excerpt(item, snippet) {
+  const { matches } = item;
+  const uncertain = matches.some(hit => hit.field === 'uncertainty') && !matches.some(hit => hit.field === 'body');
+  const { text, start, end, totalLength } = uncertain ? snippet(item.uncertainty, matches, 'uncertainty') : item.snippet;
+  return `${uncertain ? 'Uncertainty · ' : ''}${start ? '… ' : ''}${uncertain ? text : plainly(text)}${end < totalLength ? ' …' : ''}`;
+}
 // A Point's kind in the words its page gives it: "Decision · selected", "Observation · 3 November 2026", "Point".
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 const dated = iso => { const day = /^(\d{4})-(\d{2})-(\d{2})/.exec(iso); return day ? `${Number(day[3])} ${MONTHS[day[2] - 1]} ${day[1]}` : iso; };
@@ -171,27 +183,60 @@ if (strip) {
   const field = find('input', ask), results = find('.results', ask);
   const tools = find('.tools', strip) ?? strip;
   tools.insertBefore(ask, find('.help', tools));
-  let index;
-  const load = () => index ??= Promise.all([import('./search.js'), fetch(new URL('search.json', import.meta.url)).then(response => response.json())]);
-  field.addEventListener('focus', () => { load(); results.hidden = !field.value.trim(); });
-  field.addEventListener('input', async () => {
-    const query = field.value;
-    const [{ searchPage }, { accounts, records }] = await load();
-    if (query !== field.value) return;
-    const { results: found, available } = searchPage(records, { query, limit: 12, presentation: 'summary' });
-    results.hidden = !query.trim();
-    results.innerHTML = found.length
-      ? `<ol>${found.map(item => `<li><a href="${address(item)}"><span class="cap">${escape(label(item, accounts))}</span><span class="claim">${escape(item.title)}</span><span class="excerpt">${escape(excerpt(item.snippet))}</span></a></li>`).join('')}</ol>${
-        available > found.length ? `<p class="says">${found.length} of ${available} shown</p>` : ''}`
-      : '<p class="says">No Point or Facet holds those words.</p>';
-  });
+  let index, retry = 0, request = 0;
+
+  async function library() {
+    // A browser can remember a failed import. A new fragment retries the very same file.
+    const module = await import(retry ? `./search.js#${retry}` : './search.js');
+    if (typeof module.searchPage !== 'function' || typeof module.snippet !== 'function') throw new Error('Missing search functions');
+    return module;
+  }
+  async function recordsOfAtlas() {
+    const response = await fetch(new URL('search.json', import.meta.url));
+    if (!response.ok) throw new Error(`Search index: ${response.status}`);
+    const { accounts, records } = await response.json();
+    if (!accounts || typeof accounts !== 'object' || Array.isArray(accounts) || !Array.isArray(records) ||
+      !records.every(item => typeof item.id === 'string' && typeof item.tree === 'string' && typeof item.title === 'string' &&
+        typeof item.body === 'string' && typeof accounts[item.tree] === 'string')) throw new Error('Invalid search index');
+    return { accounts, records };
+  }
+  // Discard pending answers too, even when the reader has left the same words in the field.
+  function dismiss() {
+    request++;
+    results.hidden = true;
+    results.replaceChildren();
+  }
+  async function search() {
+    dismiss();
+    const current = request, query = field.value;
+    const loading = index ??= Promise.all([library().catch(error => { retry++; throw error; }), recordsOfAtlas()]);
+    try {
+      const [{ searchPage, snippet }, { accounts, records }] = await loading;
+      if (current !== request || !query.trim()) return;
+      const { results: found, available } = searchPage(records, { query, limit: 12, presentation: 'summary' });
+      results.innerHTML = found.length
+        ? `<ol>${found.map(item => `<li><a href="${address(item)}"><span class="cap">${escape(label(item, accounts))}</span><span class="claim">${escape(item.title)}</span><span class="excerpt">${escape(excerpt(item, snippet))}</span></a></li>`).join('')}</ol>${
+          available > found.length ? `<p class="says">${found.length} of ${available} shown</p>` : ''}`
+        : '<p class="says" role="status">No matching Points or Facets. Try another term.</p>';
+    } catch {
+      if (index === loading) index = null;
+      if (current !== request || !query.trim()) return;
+      results.innerHTML = `<p class="says" role="status">Search unavailable. <a href="${find('a.title', strip).href}#outline">Browse Outline</a>.</p>`;
+    }
+    results.hidden = false;
+  }
+  field.addEventListener('focus', event => { if (!ask.contains(event.relatedTarget)) search(); });
+  field.addEventListener('input', () => field.value.trim() ? search() : dismiss());
   ask.addEventListener('keydown', event => {
     const found = all('a', results), at = found.indexOf(document.activeElement);
-    if (event.key === 'Escape') { field.value = ''; results.hidden = true; field.blur(); event.stopPropagation(); }
-    else if (event.key === 'Enter' && event.target === field) found[0]?.click();
-    else if (event.key === 'ArrowDown' || event.key === 'ArrowUp') { event.preventDefault(); (found[at + (event.key === 'ArrowDown' ? 1 : -1)] ?? field).focus(); }
+    if (event.key === 'Escape') { field.value = ''; dismiss(); field.blur(); event.stopPropagation(); }
+    else if (event.key === 'Enter' && event.target === field) {
+      if (found[0]?.closest('li')) found[0].click();
+      else if (found[0]) search();
+    } else if (event.key === 'ArrowDown' || event.key === 'ArrowUp') { event.preventDefault(); (found[at + (event.key === 'ArrowDown' ? 1 : -1)] ?? field).focus(); }
   });
-  document.addEventListener('click', event => { if (!ask.contains(event.target)) results.hidden = true; });
+  ask.addEventListener('focusout', event => { if (event.relatedTarget && !ask.contains(event.relatedTarget)) dismiss(); });
+  document.addEventListener('click', event => { if (!ask.contains(event.target) || (plain(event) && event.target.closest('.results .says a'))) dismiss(); });
   addEventListener('keydown', event => {
     if (event.key === '/' && plain(event) && !event.target.closest?.('input, textarea, [contenteditable]')) { event.preventDefault(); field.focus(); }
   });
@@ -207,6 +252,6 @@ if (doc && items(doc).length) {
     holder = item && await open(item, false);
     if (!holder) break;
   }
-  all('.panel', doc).at(-1)?.scrollIntoView({ block: 'start' });
+  if (document.activeElement === document.body) all('.panel', doc).at(-1)?.scrollIntoView({ block: 'start' });
   record();
 }

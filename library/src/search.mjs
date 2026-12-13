@@ -14,9 +14,23 @@ function termKey(term) {
   return term;
 }
 
-function words(value) {
-  return [...segmenter.segment(normalized(value ?? ''))].filter(part => part.isWordLike)
-    .flatMap(part => part.segment.split(/[-_]/u)).filter(Boolean);
+// Split on "-" and "_", including their NFKC equivalents in unnormalized source text.
+const WORD_PARTS = /[^-_\uFE33\uFE34\uFE4D-\uFE4F\uFE63\uFF0D\uFF3F]+/gu;
+
+function* words(value) {
+  for (const { segment, isWordLike } of segmenter.segment(normalized(value ?? ''))) {
+    if (isWordLike) yield* segment.match(WORD_PARTS) ?? [];
+  }
+}
+
+// Absorb selects words before constructing the query. Split compounds and
+// normalize here so every reported term fits the same word budget as Search.
+export function frequentTerms(text) {
+  const frequencies = new Map();
+  for (const word of words(text)) {
+    if (word.length <= 100 && !COMMON.has(word)) frequencies.set(word, (frequencies.get(word) ?? 0) + 1);
+  }
+  return [...frequencies.keys()].sort((a, b) => frequencies.get(b) - frequencies.get(a) || compare(a, b)).slice(0, 32);
 }
 
 function termsFor(query) {
@@ -26,15 +40,26 @@ function termsFor(query) {
   return informative.length ? informative : terms;
 }
 
-function snippet(body, matches) {
-  const terms = new Set(matches.filter(match => match.field === 'body').map(match => termKey(match.term)));
-  const hit = [...segmenter.segment(body)].find(part => part.isWordLike && terms.has(termKey(normalized(part.segment))));
-  let start = Math.max(0, (hit?.index ?? 0) - 70);
-  let end = Math.min(body.length, start + 240);
+function firstMatch(text, terms) {
+  if (!terms.size) return 0;
+  for (const { segment, index, isWordLike } of segmenter.segment(text)) {
+    if (!isWordLike) continue;
+    // Take both offsets before normalization, which can change a component's length.
+    for (const part of segment.matchAll(WORD_PARTS)) {
+      if (terms.has(termKey(normalized(part[0])))) return index + part.index;
+    }
+  }
+  return 0;
+}
+
+export function snippet(text, matches = [], field = 'body') {
+  const terms = new Set(matches.filter(match => match.field === field).map(match => termKey(match.term)));
+  let start = Math.max(0, firstMatch(text, terms) - 70);
+  let end = Math.min(text.length, start + 240);
   // Keep the excerpt an exact UTF-16 slice without splitting a surrogate pair.
-  if (start && /[\uDC00-\uDFFF]/u.test(body[start])) start--;
-  if (end < body.length && /[\uDC00-\uDFFF]/u.test(body[end])) end--;
-  return { text: body.slice(start, end), start, end, totalLength: body.length };
+  if (start && /[\uDC00-\uDFFF]/u.test(text[start])) start--;
+  if (end < text.length && /[\uDC00-\uDFFF]/u.test(text[end])) end--;
+  return { text: text.slice(start, end), start, end, totalLength: text.length };
 }
 
 /** A reading preview, never a generated or separately authored summary. */
@@ -84,7 +109,7 @@ export function searchPage(points, { query, tree, type, limit = 20, offset = 0, 
   const records = candidates.map(point => {
     const fields = { id: point.id, title: point.title, body: point.body, uncertainty: point.uncertainty ?? '' };
     const matches = Object.entries(fields).flatMap(([field, value]) => {
-      const tokens = new Set(words(value).map(termKey));
+      const tokens = new Set(Array.from(words(value), termKey));
       return terms.filter(term => tokens.has(termKey(term))).map(term => ({ field, term }));
     });
     return { point, matches, exact: normalized(query.trim()) === normalized(point.id) };

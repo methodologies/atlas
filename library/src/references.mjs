@@ -2,7 +2,7 @@ import path from 'node:path';
 import MarkdownIt from 'markdown-it';
 import { openAtlas, observeSource } from './model.mjs';
 import { prepareChange } from './authoring.mjs';
-import { parseStrictJson, markdownHeadingIds } from './frontmatter.mjs';
+import { parseStrictJson, markdownHeadingIds, MAX_HREF_LENGTH } from './frontmatter.mjs';
 
 export { markdownHeadingIds };
 
@@ -28,7 +28,7 @@ function sourcePath(uri) { return localPath(split(uri)[0]); }
 
 /** Resolve only known authored records and sources declared by this record. No I/O. */
 export function resolveReference(view, from, href) {
-  requireValue(typeof href === 'string' && href.length <= 16384, 'href must be bounded text.');
+  requireValue(typeof href === 'string' && href.length <= MAX_HREF_LENGTH, 'href must be bounded text.');
   if (!valid(view)) return { status: 'unavailable' };
   if (/^https?:\/\//i.test(href)) {
     try { const url = new URL(href); return url.username || url.password ? { status: 'unsupported' } : { status: 'external', href: url.href }; } catch { return { status: 'unsupported' }; }
@@ -53,6 +53,31 @@ export function resolveReference(view, from, href) {
   return { status: 'missing', ...(relative ? { candidatePath: relative } : {}) };
 }
 
+// Table rows have source lines, but their inline cells have no individual maps.
+// Consume whole cells in order. A search for a cell's text alone could match
+// a code example in the preceding cell and make a move rewrite the example.
+function tableRow(content, start, end) {
+  let cursor = start;
+  while (cursor < end && /\s/.test(content[cursor])) cursor++;
+  if (content[cursor] === '|') cursor++;
+  return {
+    start, end,
+    locate(value) {
+      if (cursor >= end) return -1;
+      while (cursor < end && /\s/.test(content[cursor])) cursor++;
+      const from = cursor;
+      while (cursor < end && (content[cursor] !== '|' || content[cursor - 1] === '\\')) cursor++;
+      const raw = content.slice(from, cursor).trimEnd();
+      cursor++;
+      if (raw === value) return from;
+      // A cell with an escaped pipe has transformed offsets. Keep the row
+      // location for it. Any other mismatch also leaves later cells uncertain.
+      if (raw.replaceAll('\\|', '|') !== value) cursor = end;
+      return -1;
+    },
+  };
+}
+
 function markdownLinks(raw, hasHeader) {
   // Normalize line endings while keeping offsets into the original file for reviewed edits.
   let text = '', offsets = [];
@@ -62,7 +87,9 @@ function markdownLinks(raw, hasHeader) {
   const start = header?.[0].length ?? 0;
   const content = text.slice(start), lines = [0];
   for (let i = 0; i < content.length; i++) if (content[i] === '\n') lines.push(i + 1);
-  const md = new MarkdownIt({ html: false, linkify: false });
+  // Recognize HTML as a token so Markdown-looking text inside comments and raw
+  // blocks never becomes an authored reference. This parser never renders HTML.
+  const md = new MarkdownIt({ html: true, linkify: false });
   const original = md.inline.ruler.getRules('').find(rule => rule.name === 'link');
   md.inline.ruler.at('link', (state, silent) => {
     const pos = state.pos, tokenCount = state.tokens.length;
@@ -83,13 +110,16 @@ function markdownLinks(raw, hasHeader) {
     return accepted;
   });
   const links = [];
+  let row;
   for (const block of md.parse(content, {})) {
+    if (block.type === 'tr_open' && block.map) row = tableRow(content, lines[block.map[0]], lines[block.map[1]] ?? content.length);
+    if (block.type === 'tr_close') row = undefined;
     if (block.type !== 'inline') continue;
-    const blockStart = lines[block.map?.[0] ?? 0] ?? 0;
-    const blockEnd = lines[block.map?.[1]] ?? content.length;
+    const blockStart = row?.start ?? lines[block.map?.[0] ?? 0] ?? 0;
+    const blockEnd = row?.end ?? lines[block.map?.[1]] ?? content.length;
     // Locate the whole inline input before using parser offsets. Looking for just
     // the link text could instead select identical text inside an earlier code span.
-    const inlineStart = block.map ? content.indexOf(block.content, blockStart) : -1;
+    const inlineStart = row?.locate(block.content) ?? (block.map ? content.indexOf(block.content, blockStart) : -1);
     const inlineLocated = inlineStart >= blockStart && inlineStart + block.content.length <= blockEnd;
     for (const token of block.children ?? []) {
       if (token.type !== 'link_open') continue;
@@ -99,8 +129,10 @@ function markdownLinks(raw, hasHeader) {
       const locationStart = start + (located ? found : blockStart);
       const locationEnd = located ? locationStart + captured.raw.length : locationStart;
       const prefix = text.slice(0, locationStart);
-      const location = { start: offsets[locationStart], end: offsets[locationEnd], line: prefix.split('\n').length, column: locationStart - prefix.lastIndexOf('\n') };
-      const destination = located && captured.destination ? { start: offsets[locationStart + captured.destination.start], end: offsets[locationStart + captured.destination.end] } : undefined;
+      // The next normalized character may be an LF whose CR was skipped.
+      const rawEnd = located ? offsets[locationEnd - 1] + 1 : offsets[locationStart];
+      const location = { start: offsets[locationStart], end: rawEnd, line: prefix.split('\n').length, column: locationStart - prefix.lastIndexOf('\n') };
+      const destination = located && captured.destination ? { start: offsets[locationStart + captured.destination.start], end: offsets[locationStart + captured.destination.end - 1] + 1 } : undefined;
       links.push({ href, location, ...(destination ? { destination } : {}), syntax: token.meta?.label ? 'reference' : captured ? 'inline' : 'autolink' });
       if (links.length > MAX) return links;
     }
@@ -126,9 +158,11 @@ export function referenceIndex(view, { limit = 1000 } = {}) {
     const raw = files.get(record.path);
     for (const link of markdownLinks(typeof raw === 'string' ? raw : record.body ?? '', typeof raw === 'string')) {
       result.bounds.references.available++;
-      const resolution = resolveReference(view, record, link.href);
+      // A bound on the resolver's input must not prevent review of the other links.
+      const oversized = link.href.length > MAX_HREF_LENGTH;
+      const resolution = oversized ? { status: 'unsupported' } : resolveReference(view, record, link.href);
       if (result.references.length < limit) result.references.push({ from, ...link, ...resolution });
-      if (['missing', 'unsupported'].includes(resolution.status) && result.diagnostics.length < limit) result.diagnostics.push({ code: resolution.status === 'missing' ? 'REFERENCE_MISSING' : 'REFERENCE_UNSUPPORTED', path: record.path, line: link.location.line, column: link.location.column, message: `${resolution.status === 'missing' ? 'Unresolved' : 'Unsupported'} Markdown reference: ${link.href}` });
+      if (['missing', 'unsupported'].includes(resolution.status) && result.diagnostics.length < limit) result.diagnostics.push({ code: resolution.status === 'missing' ? 'REFERENCE_MISSING' : 'REFERENCE_UNSUPPORTED', path: record.path, line: link.location.line, column: link.location.column, message: oversized ? `Markdown destination exceeds ${MAX_HREF_LENGTH} UTF-16 code units.` : `${resolution.status === 'missing' ? 'Unresolved' : 'Unsupported'} Markdown reference: ${link.href}` });
       // A record is read whole and a reader's address names the record alone, so a link to a record carries no fragment.
       if (resolution.status === 'resolved' && resolution.target.kind !== 'source' && resolution.target.fragment && result.diagnostics.length < limit) result.diagnostics.push({ code: 'REFERENCE_FRAGMENT', path: record.path, line: link.location.line, column: link.location.column, message: `A link to a record names the record's file and carries no fragment: ${link.href}` });
       if (result.bounds.references.available > MAX) { complete = false; break; }
@@ -299,6 +333,7 @@ export async function staleSources(view, { allowedRoots, limit = 100, offset = 0
   const chosen = selectedRecords(view.atlas, selection);
   const observe = sourceObserver(view, allowedRoots), summary = new Map();
   const cited = chosen.reduce((total, record) => total + (record.sources?.length ?? 0), 0);
+  let unreadUnstamped = 0;
   scan: for (const record of chosen) {
     for (const [sourceIndex, source] of (record.sources ?? []).entries()) {
       if (result.counts.references === MAX) break scan;
@@ -308,8 +343,11 @@ export async function staleSources(view, { allowedRoots, limit = 100, offset = 0
         const observation = await observe(source.uri);
         if (citesNothing(observation)) entry = unread(observation);
         // An unstamped reference that could not be read says why, so that a reader does not take it for one that was checked.
-        else if (!source.sha256) entry = observation.status === 'ready' ? { status: 'unstamped', reason: 'This local reference carries no stamp.' }
-          : { status: 'unstamped', ...(observation.code ? { code: observation.code } : {}), reason: `This local reference carries no stamp and was not read: ${observation.message}` };
+        else if (!source.sha256) {
+          if (observation.status !== 'ready') unreadUnstamped++;
+          entry = observation.status === 'ready' ? { status: 'unstamped', reason: 'This local reference carries no stamp.' }
+            : { status: 'unstamped', ...(observation.code ? { code: observation.code } : {}), reason: `This local reference carries no stamp and was not read: ${observation.message}` };
+        }
         else if (observation.status !== 'ready') entry = unread(observation);
         else if (observation.cited.sha256 === source.sha256) entry = { status: 'current', cited: { ...observation.cited }, reason: 'The cited material matches the stamp.' };
         else entry = { status: 'changed', cited: { ...observation.cited }, reason: 'The cited material differs from the stamp.' };
@@ -322,6 +360,7 @@ export async function staleSources(view, { allowedRoots, limit = 100, offset = 0
       if (!citers.some(item => item.kind === record.kind && item.tree === record.tree && item.id === record.id)) citers.push(citer(record));
     }
   }
+  if (unreadUnstamped) result.limits.push(`${unreadUnstamped} unstamped local ${unreadUnstamped === 1 ? 'reference' : 'references'} could not be read. The full report gives the reason for each.`);
   result.summary = [...summary.values()].slice(offset, offset + limit);
   result.bounds.references = { available: result.counts.references, returned: result.references.length };
   result.bounds.summary = { available: summary.size, returned: result.summary.length };

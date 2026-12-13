@@ -850,9 +850,8 @@ export async function listTransactions(root) {
 }
 
 /**
- * Restore only this transaction's files. Foreign edits are never overwritten. A journal is kept only while its transaction
- * is unfinished: once the rollback is done the journal is removed, and one whose removal fails stays rolled back, which
- * recovering again removes.
+ * Restore only this transaction's files. Foreign edits are never overwritten. A failed cleanup leaves a rolled-back
+ * journal. Recovering that journal again retries removal alone.
  */
 export async function recoverChange(root, id) {
   root = await checkedRoot(root);
@@ -958,13 +957,13 @@ export async function listDrafts(root) {
   });
   return { drafts: listed, unreadable };
 }
-async function removeDraft(root, id) {
+async function unlinkDraft(root, id) {
   const filename = await safePath(root, draftPath(id), { internal: true });
   await fs.unlink(filename);
-  await syncDirectory(path.dirname(filename));
+  return path.dirname(filename);
 }
 /**
- * A completed apply removes its draft and then its journal; any other outcome keeps the draft: an interrupted one beside
+ * A completed apply tries to remove its draft and then its journal. Other outcomes keep the draft, an interrupted one beside
  * its journal until recovery, and a noop one as it was. `draft` says which. The journal goes last, so a crash before
  * either removal is done leaves a complete journal, which says the change was applied. A draft that cannot be removed
  * is reported kept, and its journal stays, complete; so does a journal that cannot be removed. Until an interrupted
@@ -977,8 +976,13 @@ export async function applyDraft(root, id, { expectedRevision, ...options } = {}
     if (draft.revision !== expectedRevision) throw fail('STALE_DRAFT', 'The draft is not at that revision; review it and give its exact revision.');
     const result = await applyChange(canonical, draft.plan, options);
     if (result.status !== 'complete') return { ...result, draft: 'kept' };
-    try { await held(); await removeDraft(canonical, id); } catch { return { ...result, draft: 'kept' }; }
-    await removeState(canonical, transactionPath(result.transaction)).catch(() => {});
+    let directory;
+    try { await held(); directory = await unlinkDraft(canonical, id); } catch { return { ...result, draft: 'kept' }; }
+    // The draft is gone. Keep the completed journal until that removal is durable.
+    try {
+      await syncDirectory(directory);
+      await removeState(canonical, transactionPath(result.transaction));
+    } catch { /* A completed journal does not block the next apply. */ }
     return { ...result, draft: 'removed' };
   });
 }
@@ -988,7 +992,8 @@ export async function deleteDraft(root, id, { expectedRevision } = {}) {
     const draft = await loadDraft(canonical, id);
     if (draft.revision !== expectedRevision) throw fail('STALE_DRAFT', 'The draft is not at that revision; load it and give its exact revision.');
     await held();
-    await removeDraft(canonical, id);
+    const directory = await unlinkDraft(canonical, id);
+    await syncDirectory(directory);
     return { status: 'deleted', id };
   });
 }

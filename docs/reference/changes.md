@@ -226,11 +226,14 @@ and `diagnostics`.
 Link diagnostics and missing sources leave the status as it is: they are what
 review and the [stale report](sources.md#the-stale-report) would show once the
 candidate is applied. Sources are read within the source grants and resolve
-against the Atlas root, as the Atlas would cite them. When the candidate does
-not validate, its links and sources are not read: both lists are empty and
-`limits` says so. `linkDiagnostics` and `missingSources` hold at most 100
-entries each; through MCP `diagnostics`, `changes` and `ignored` do too, with
-a `bounds` entry each.
+against the Atlas root, as the Atlas would cite them. If the candidate's
+records fail validation, Atlas skips these checks, leaves both lists empty
+and says so in `limits`. When only `STYLE_CHANGE_ALONE` makes the change
+invalid, Atlas still checks the links and sources.
+
+`linkDiagnostics` and `missingSources` hold at most 100 entries each.
+Through MCP `diagnostics`, `changes` and `ignored` do too, with a `bounds`
+entry each.
 
 ```text
 atlas --root PATH validate --from .atlas-candidate
@@ -373,22 +376,33 @@ as exact JSON text in chunks; a continuation whose text changed is
 `atlas.impact-summary/1` names each changed record by its ID, to be read
 whole. The lists `points`, `facets`, `trees`, `checks` and `linkDiagnostics`
 each hold at most `limit` entries from `offset`. The lists inside an entry
-(`changes`, `above`, `aboveBefore`, `facets`, `mentionedBy`, `targets`) and
-the lists in `changedManifest` are given whole. A removed record is told as it
-stood before.
+and the lists in `changedManifest` are given whole. A removed record is
+shown as it stood before.
+
+For a Point or Facet, `mentionedBy` includes every direct citer found on
+the side shown. If the reference scan reaches its limit, `limits` names
+the affected side. A null `next` ends the summary pages even when the
+scan itself was incomplete.
+
+A change in the destinations of Markdown links in a Point or Facet title
+counts as a `title` change even when the words stay the same. In both
+forms of review, `titleLinks` gives `before` and `after` lists of those
+destinations in reading order. An empty list means the title had no
+links on that side. The field appears only when both records exist and
+the destination lists differ.
 
 | Key | Value |
 | --- | --- |
 | `format`, `status` | `atlas.impact-summary/1`; `ready`. |
 | `beforeIdentity`, `afterIdentity` | The baseline's and the candidate's identities. |
 | `counts` | `points`, `facets`, `trees` and `checks`, each `{ added, changed, removed }`, and `linkDiagnostics`, a number. |
-| `points` | `{ id, tree, changes, above, aboveBefore?, facets, mentionedBy }` for each changed Point. |
+| `points` | `{ id, tree, changes, titleLinks?, above, aboveBefore?, facets, mentionedBy }` for each changed Point. |
 | `points[].changes` | [What changed in it](#what-changed-in-a-record). |
 | `points[].above` | The IDs of the Points above it, the Base first; `null` for a removed Point the Atlas before did not place. |
 | `points[].aboveBefore` | Present when the Points above it changed: the earlier list. |
 | `points[].facets` | The Facets attached to it or targeting it, as `TREE/ID`. |
 | `points[].mentionedBy` | The records whose text links to it: a Point by its ID, a Facet as `TREE/ID`. |
-| `facets` | `{ id, changes, on, targets, mentionedBy }` for each changed Facet, `id` as `TREE/ID`. |
+| `facets` | `{ id, changes, titleLinks?, on, targets, mentionedBy }` for each changed Facet, `id` as `TREE/ID`. |
 | `trees`, `checks` | `{ id, changes }` for each changed Tree and Check. |
 | `changedManifest` | `null` when `atlas.json` has the same bytes; otherwise `title` and `id` (each `{ before, after }`) when they differ, `order` (`{ before, after }`, each side's whole list of Tree IDs) when the Trees both sides hold are in another order, and `added` and `removed`, lists of Tree IDs. Where the Atlas before holds no readable manifest, its title and ID are `null`. |
 | `changedStyle` | Present only when `style.md` differs: `{ before, after }`, each `{ title, path }`; `before` is `null` when the earlier Style could not be read. |
@@ -433,13 +447,13 @@ record was named.
 | --- | --- |
 | `format` | `atlas.impact-review/1` |
 | `status`, `beforeIdentity`, `afterIdentity`, `limits` | As in the summary. |
-| `changedPoints` | `{ id, before, after, changes }`, each side the complete normalized Point or `null`. |
-| `changedFacets` | `{ id, before, after }`, `id` as `TREE/ID`. |
+| `changedPoints` | `{ id, before, after, changes, titleLinks? }`, each side the complete normalized Point or `null`. |
+| `changedFacets` | `{ id, before, after, titleLinks? }`, `id` as `TREE/ID`. |
 | `changedTrees`, `changedChecks` | `{ id, before, after }`. |
 | `changedManifest` | As in the summary. |
 | `changedStyle` | Present only when `style.md` differs: `{ before, after }`, each the Style record `{ title, body, path }` or `null`. |
 | `review` | `{ before, after }`: on each side, `points`, `trees` and `facets`, each entry `{ record, reasons }`. |
-| `mentions` | `{ before, after }`: for each changed Point and Facet on that side, `{ target, format, status, identity, citers, bounds, limits }`, with `format` `atlas.citers/1`, `target` `{ point }` or `{ facet, tree }`, at most 100 `citers`, and `bounds` `{ available, returned, exhaustive }` ([The reference index](sources.md#the-reference-index)). |
+| `mentions` | `{ before, after }`: for each changed Point and Facet on that side, `{ target, format, status, identity, citers, bounds, limits }`, with `format` `atlas.citers/1`, `target` `{ point }` or `{ facet, tree }`, all `citers` found by the scan, and `bounds` `{ available, returned, exhaustive }` ([The reference index](sources.md#the-reference-index)). |
 | `linkDiagnostics` | The candidate's link diagnostics. |
 
 The related records follow recorded connections only, and these reasons are
@@ -467,7 +481,7 @@ A Point's `changes` uses these words:
 | --- | --- |
 | `added` | The Point is new. |
 | `removed` | The Point is gone. |
-| `title` | Its title, the claim, differs. |
+| `title` | The title text or its link destinations differ. |
 | `explanation` | Its body differs. |
 | `sources` | Its source references differ, stamps included. |
 | `uncertainty` | Its `uncertainty` differs. |
@@ -513,9 +527,10 @@ grant and reads no source. In order, it:
    `.atlas-write-…` file beside it, then a rename), recording each written
    path in the journal;
 10. reads the Atlas again and checks that it is the candidate, then sets phase
-    `complete`, removes the draft and then the journal. When the draft cannot
-    be removed, the journal stays, in phase `complete`, and so does a journal
-    that cannot be removed or whose process stops before it is.
+    `complete`. Atlas removes the draft, syncs its directory and only then
+    removes the journal. If cleanup stops at any step, a `complete` journal
+    can remain. Once the draft file is gone, the result says `removed` even
+    if the directory sync fails.
 
 A refusal in steps 1 to 7 writes no authored file and leaves no journal. A
 failure from step 8 on, saving the first journal included, and before or after
@@ -561,10 +576,10 @@ back and restored the Atlas's baseline (`baselineRestored: true`).
 ## Recover
 
 Each apply that reaches step 8 and can save its journal writes one,
-`atlas.transaction/1`, in `transactions/<id>.json`. A journal is kept only
-while its transaction is unfinished: a completed apply removes it after its
-draft, and recovery removes it once the rollback is done. A journal that is
-not removed stays, in phase `complete` or `rolled-back`.
+`atlas.transaction/1`, in `transactions/<id>.json`. After completion Atlas
+attempts to remove the draft and then its journal. Recovery attempts to
+remove the journal once rollback finishes. A journal left in phase
+`complete` or `rolled-back` does not block another apply.
 
 | Key | Value |
 | --- | --- |
@@ -616,7 +631,7 @@ and refuses before writing anything when one holds neither. It then sets phase
 `rolling-back` and, last file first, restores each file that holds its
 `after` bytes to its `before` bytes (removing a file that did not exist),
 whoever wrote those bytes, checking each again as it goes. It sets phase
-`rolled-back` and removes the journal. It writes only the transaction's own
+`rolled-back` and tries to remove the journal. It writes only the transaction's own
 files. A transaction whose `written` is empty is rolled back the same way: a
 file of the change that holds its `after` bytes is restored, and one that
 holds its `before` bytes is left. A rollback is not a completion: the draft is
@@ -776,8 +791,8 @@ The folder holds:
   folder. While it is there, applying or deleting that draft is refused with
   "Lock metadata is unavailable…", and the Portal still shows the draft
   "Ready to apply".
-- A completed apply removes its draft, then its journal; recovery removes a
-  journal once its rollback is done, and again when asked for one left
+- A completed apply tries to remove its draft, then its journal. Recovery
+  tries to remove the journal after rollback, and again when asked for one left
   `rolled-back`. Nothing else removes a journal: one left `complete` stays,
   and stops no apply. Deleting a draft removes it. `candidate` saves
   `candidate.json` with `baseline` `null` before it touches the folder, and

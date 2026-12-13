@@ -1,7 +1,7 @@
 import { readFileSync, existsSync } from 'node:fs';
 import { parsePlainMarkdown } from './frontmatter.mjs';
 
-const IDS = ['explanatory-perspectives', 'concise-perspectives', 'explanatory-subjects', 'concise-subjects', 'explanatory-synthesis', 'concise-synthesis'];
+const IDS = ['field-guide', 'technical-reference'];
 
 /** A curated definition is its file: the name is its ID, the bytes are what an Atlas adopts. */
 export function getStyle(id) {

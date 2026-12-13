@@ -2,7 +2,7 @@
 
 Use this guide before you use Atlas.
 
-This guide covers version 1.2.0. Its npm commands name that exact
+This guide covers version 1.3.0. Its npm commands name that exact
 version, so they need it to be published; if it is not, use the source checkout
 or a tarball.
 
@@ -16,7 +16,7 @@ runtime bundle, which carries its own Node.
 Each way ends with `atlas --version`, which prints the version you installed:
 
 ```text
-  "version": "1.2.0"
+  "version": "1.3.0"
 ```
 
 ## npm
@@ -24,7 +24,7 @@ Each way ends with `atlas --version`, which prints the version you installed:
 Install Atlas for your user:
 
 ```sh
-npm install --global --ignore-scripts @methodologies/atlas@1.2.0
+npm install --global --ignore-scripts @methodologies/atlas@1.3.0
 atlas --version
 ```
 
@@ -36,7 +36,7 @@ To keep Atlas with one project, install it in the project's folder and run it
 through `npx`:
 
 ```sh
-npm install --save-exact --ignore-scripts @methodologies/atlas@1.2.0
+npm install --save-exact --ignore-scripts @methodologies/atlas@1.3.0
 npx atlas --version
 ```
 
@@ -64,14 +64,14 @@ A tarball holds the package together with its one dependency, `markdown-it`,
 so installing it needs no network. Install it in a project's folder:
 
 ```sh
-npm install --offline --ignore-scripts --no-audit /path/to/methodologies-atlas-1.2.0.tgz
+npm install --offline --ignore-scripts --no-audit /path/to/methodologies-atlas-1.3.0.tgz
 npx atlas --version
 ```
 
 To install it for your user instead:
 
 ```sh
-npm install --global --offline --ignore-scripts --no-audit /path/to/methodologies-atlas-1.2.0.tgz
+npm install --global --offline --ignore-scripts --no-audit /path/to/methodologies-atlas-1.3.0.tgz
 atlas --version
 ```
 

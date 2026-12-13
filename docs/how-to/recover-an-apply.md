@@ -61,9 +61,9 @@ Each transaction has an `id`, its `phase` and the files `written`, and an
 `error` when one was recorded. The one to roll back is in phase
 `interrupted`, `applying` or `prepared`, or `rolling-back` when a rollback
 itself stopped; its `id` is `TRANSACTION` below. Roll it back whatever it
-wrote, even when `written` is empty. A completed apply and a finished rollback
-each remove their journal, so neither is listed. One listed `rolled-back` was
-rolled back already: `recover` with its ID removes it. One listed `complete`
+wrote, even when `written` is empty. Cleanup can leave a journal behind.
+One listed `rolled-back` was rolled back already. Run `recover` with its ID
+to retry cleanup. One listed `complete`
 is an apply that completed; it stops no apply and needs no recovery, and its
 draft, if it is still listed, is checked as below. `written` is
 not an exact account: a process that died right after a write leaves that
@@ -117,8 +117,8 @@ atlas --root ATLAS recover TRANSACTION
 ```
 
 Recovery puts back the earlier bytes of each file of the change that holds
-the bytes the change proposed, whoever wrote them, leaves a file that holds
-its earlier bytes as it is, writes nothing else, and removes the journal. So
+the bytes the change proposed, whoever wrote them, leaves a file holding
+its earlier bytes alone and tries to remove the journal. So
 even after an apply that wrote nothing, a file set by hand to what the change
 proposed is put back. Read `baselineRestored`. `true` says the Atlas reads
 back whole and is again exactly what the apply started from. `false` says it
@@ -176,6 +176,6 @@ longer matches, so ask your agent to prepare the change again
 read whole, it is refused with `INCOMPLETE` until you fix what
 `atlas --root ATLAS validate` names.
 
-`atlas --root ATLAS recover` now lists neither the transaction you rolled
-back nor the new apply: a rollback removes its journal, and so does a
-completed apply.
+Run `atlas --root ATLAS recover` to check what remains. Successful cleanup
+removes both journals. If either remains, check its phase as described
+under [See what happened](#see-what-happened).

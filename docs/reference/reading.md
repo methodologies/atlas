@@ -163,9 +163,9 @@ deeper. A line is `ID: title`, and for a typed Point ` [decision: STATUS]` or
 ` [observation: DATE]`, the date as written:
 
 ```text
-product-purpose: Writers can keep working on notes when the connection drops
-  offline-work: Offline work stays on the current device
-    delivery-promise: A note is “Saved on this device” until a server receipt makes it “Sent for sync” [decision: selected]
+product-purpose: Writers need to keep working when the connection drops
+  offline-work: A saved note should reopen offline after a normal close
+    delivery-promise: “Sent for sync” requires a receipt for the same revision [decision: selected]
 ```
 
 ## Search
@@ -253,6 +253,12 @@ A `summary` result holds no body:
 | `on`, `via`, `targets` | for a Facet |
 | `selector` | `{ point }`, or `{ tree, facet }` for a Facet: the selector that reads it through `route` |
 
+The excerpt follows the word that matched, including a word within a
+hyphenated name or an identifier such as `allow_retransmit`. Offsets always
+refer to the original body. For a match in the title, ID or uncertainty
+alone, the body excerpt starts at the beginning. Inspect `matches` to see
+which fields matched.
+
 A `full` result is the complete record with `kind`.
 
 ## Route
@@ -323,6 +329,11 @@ each with its reasons:
 | `incoming-point-reference` | draws on one of them |
 | `incoming-ancestor-point-reference` | draws on a Point above one of them |
 
+A Facet found by both the query and a recorded connection appears once in
+its Tree. The lexical reason comes first, followed by its relationships
+to the Points in scope. Check all the reasons. A warning that the Facet
+belongs to a higher Point still applies when it also matches the query.
+
 In read mode each Facet is whole, with `owner` and `viaTree` (each a Tree's
 `{ id, title, scope, base, path }`), `host` and `targets` as references.
 
@@ -331,8 +342,10 @@ of a search summary without `kind`, `supporting` is empty, and `facets` holds
 only the Facet selected or the Facets the query found, as summaries, each with
 `kind: "facet"`.
 
-The supporting Points, the Facets and the orientation are those of the first
-`limit` selected records.
+Only the first `limit` selected Points supply orientation and, in read
+mode, supporting Points and Facets found through their relationships.
+A query can find other Facets by wording. To recover the path above a
+Point on a later page, send a new request with its exact `point` ID.
 
 ### What it returns
 

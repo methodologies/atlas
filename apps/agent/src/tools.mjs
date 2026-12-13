@@ -23,6 +23,17 @@ const candidateName = value => value.replace(/\/+$/u, '') === CANDIDATE;
 /** A candidate directory as given: the Atlas's own candidate folder by its name, any other directory by its path. */
 export const candidateDirectory = (root, value) => candidateName(value) ? path.join(root, CANDIDATE) : path.resolve(value);
 
+function unreadSourceHelp(code) {
+  switch (code) {
+    case 'SOURCE_DENIED': return 'The cited paths lie outside the source grants. Use --allow-source-root at launch only for trusted directories that hold the cited files.';
+    case 'SOURCE_RESERVED': return 'Cite files outside private state and reserved .atlas- paths.';
+    case 'READ_LIMIT': return 'Check for source files over the 64 MiB read limit.';
+    case 'READ_CHANGED': return 'Validate again once the files stop changing.';
+    case 'FILE_KIND': return 'Check that each path names a regular file.';
+    default: return 'Check the cited paths and read permissions, then validate again.';
+  }
+}
+
 /**
  * What a candidate holds that would otherwise surface only once it is prepared or applied, and that does not make it
  * invalid: the link diagnostics review reports, and each local source reference whose file does not exist or whose
@@ -38,10 +49,12 @@ async function unresolved(view, allowedRoots) {
   const links = referenceIndex(view, { limit: 10000 }).diagnostics;
   const { references, bounds } = await staleSources(view, { allowedRoots, limit: 10000 });
   const missing = references.filter(item => item.status === 'missing').map(({ from, sourceIndex, source, code, reason }) => ({ from, sourceIndex, uri: source.uri, ...(code ? { code } : {}), reason }));
-  const unread = references.filter(item => item.status === 'denied' || item.status === 'unstamped' && item.code).length;
-  if (unread) limits.push(`${unread} local source ${unread === 1 ? 'reference was' : 'references were'} not read here, being outside the source roots granted or unreadable, so whether what ${unread === 1 ? 'it cites' : 'they cite'} is there is not known. Grant the directories that hold them to read them.`);
+  const unread = references.filter(item => item.status === 'denied' || item.status === 'unstamped' && item.code);
+  for (const [code, group] of Map.groupBy(unread, item => item.code ?? 'READ_ERROR')) {
+    limits.push(`${group.length} local source ${group.length === 1 ? 'reference was' : 'references were'} not read here (${code}), so missing material may go unreported. ${unreadSourceHelp(code)}`);
+  }
   if (bounds.unread) limits.push(`${bounds.unread} source ${bounds.unread === 1 ? 'reference was' : 'references were'} not read, being past the 10000 references one stale report reads, so a missing source among them is not listed.`);
-  return { linkDiagnostics: links.slice(0, 100), missingSources: missing.slice(0, 100), unreadSources: unread + bounds.unread,
+  return { linkDiagnostics: links.slice(0, 100), missingSources: missing.slice(0, 100), unreadSources: unread.length + bounds.unread,
     bounds: { linkDiagnostics: { available: links.length, returned: Math.min(links.length, 100) }, missingSources: { available: missing.length, returned: Math.min(missing.length, 100) } }, limits };
 }
 
@@ -94,16 +107,16 @@ const definitions = [
   ['atlas_route', 'Returns a reading path for one Point, one Tree, one Facet of a Tree or a question: the Points above, the complete explanation, what it develops into and the Facets that bear on it. Use mode discover to compare results, then read the one you chose by its exact ID.', object({ point: id, tree: id, facet: id, query: text(), kinds, detail: { enum: ['overview', 'standard', 'deep'] }, type, limit: number(100), mode: { enum: ['discover', 'read'] }, orientation: { enum: ['compact', 'full'] }, cursor }), 'reads'],
   ['atlas_references', 'Lists Markdown links and source citations as authored, without reading any source: all of them, the records whose text links to one Point or Facet, or the records that cite one source URI. Use it to find what mentions a record before you change or move it.', object({ point: id, facet: id, tree: id, uri: text(16384), limit: number(1000) }), 'reads'],
   ['atlas_read_source', 'Reads one cited local source within the source roots granted at launch and says whether it still matches its stamp; an HTTP(S) URL is returned as a reference and never fetched. Use it when a task turns on the exact words of a source.', object({ source, maxBytes: number(1024 * 1024) }, ['source']), 'reads'],
-  ['atlas_stale', 'Reads every local source within the grants, up to 10000 references, counts those current, changed, missing, denied, unstamped or remote and any not read, and lists each changed or missing source once with the records that cite it; full adds every reference with its status. Use it to find the explanations to read again after the project changed.', object({ limit: number(1000), offset: from(10000), expectedIdentity: hash, full: flag }), 'reads'],
-  ['atlas_validate', 'Returns the status and diagnostics of the Atlas as captured, or with from of a candidate directory as preparing it would report them, with the files that differ, the files left out, its broken links and the sources it cites that are not there, and saves nothing. Use it on .atlas-candidate after you edit the copy and before atlas_prepare.', object({ from: text() }), 'reads'],
-  ['atlas_absorb', 'Shows where incoming material may belong: the Points it matches, the Trees that could own it and the Facets that bear on those Points. Use it before you write a change from new material; it prepares nothing, and you decide what the material changes.', object({ text: text(1024 * 1024), source, tree: id, limit: number(100) }, ['text', 'source']), 'reads'],
+  ['atlas_stale', 'Checks up to 10000 references and lists records affected by changed or missing sources. Check limits for unreadable unstamped sources even when denied is zero, use full for individual reasons and follow bounds.next for more results.', object({ limit: number(1000), offset: from(10000), expectedIdentity: hash, full: flag }), 'reads'],
+  ['atlas_validate', 'Validates the captured Atlas or, with from, an edited candidate and its changes without saving anything. Before atlas_prepare, check a valid candidate for linkDiagnostics and missingSources, then inspect bounds, unreadSources and limits for omissions.', object({ from: text() }), 'reads'],
+  ['atlas_absorb', 'Finds Points and Facets by exact source URI or wording, with reasons, possible owning Trees and related Facets. Use these leads to investigate new material before preparing a draft.', object({ text: text(1024 * 1024), source, tree: id, limit: number(100) }, ['text', 'source']), 'reads'],
   ['atlas_styles', 'Lists the curated Styles, or returns one with its complete text. Use it to choose the Style of a new Atlas.', object({ id }), 'reads'],
   ['atlas_init', 'Prepares a new Atlas in a root that has none, as a saved draft: a manifest and the Style you choose, by curated ID or as complete text. Use it once to start an Atlas; nothing is written to the root until the draft is applied.', object({ baseline: hash, id, title: text(), styleId: id, styleContent: text(2 * 1024 * 1024) }, ['baseline', 'id', 'title']), 'saves'],
   ['atlas_candidate', 'Writes a fresh copy of the Atlas\'s records into .atlas-candidate at the Atlas root, replacing everything that folder held, and returns its path and the baseline to prepare it against. Use it before a change larger than a few files, edit the copy with your own file tools, and run it again to discard those edits or once the Atlas has changed, since a copy of an earlier Atlas is refused.', object(), 'writes'],
   ['atlas_prepare', 'Prepares a change and saves it as a draft without writing any authored file, and returns the id and revision of the draft, its status, its validation and the changed paths. Use changes for a small edit, and for anything larger a candidate: .atlas-candidate, or another directory that holds the whole proposed Atlas.', object({ baseline: hash, reason, changes, candidate: text() }, ['baseline', 'reason']), 'saves'],
   ['atlas_review', 'Returns the effects of a saved draft as a summary to read whole: each record that is new, changed or removed by its ID with what changed, the Points above it, the Facets that bear on it and what mentions it, the counts and link diagnostics; full gives the complete records. Read it, and read the Points above again, before you ask for the draft to be applied.', object({ id, expectedRevision: hash, full: flag, part: { enum: ['details'] }, limit: number(1000), ...chunk }, ['id']), 'reads'],
   ['atlas_drafts', 'Lists the saved drafts, loads one, or deletes one by its exact revision. Use it to find a draft prepared earlier, to read its changed files, or to discard it.', object({ action: { enum: ['list', 'load', 'delete'] }, id, expectedRevision: hash, ...draftOptions }, ['action']), 'writes'],
-  ['atlas_apply', 'Writes a saved draft to the Atlas and removes the draft once the apply completes; it refuses when the Atlas changed since the draft was prepared, when the draft is not at the revision given, when its candidate is invalid, and while an earlier apply awaits recovery. Use it only on the owner\'s word, with the exact revision that was reviewed.', object({ id, expectedRevision: hash }, ['id', 'expectedRevision']), 'writes'],
+  ['atlas_apply', 'Writes a saved draft at the reviewed revision and reports whether it removed the draft, refusing a changed baseline or revision, an invalid candidate or a pending recovery. Use it only on the owner\'s word with the exact revision you reviewed.', object({ id, expectedRevision: hash }, ['id', 'expectedRevision']), 'writes'],
   ['atlas_recover', 'Lists the apply transactions whose journals remain, or with an id rolls back an interrupted one, refusing when a file of the change holds bytes that are neither its original nor its proposed ones. Use it after atlas_apply reports interrupted, or refuses LOCKED because an earlier apply is unfinished; a rollback is not a completion.', object({ id }), 'writes'],
   ['atlas_move', 'Prepares the move of one Point or Facet file within its Tree, with the path links to and from it repaired, and saves it as a draft. Use it instead of writing the move by hand; IDs do not change.', object({ baseline: hash, point: id, facet: id, tree: id, path: text(1000), reason }, ['baseline', 'path', 'reason']), 'saves'],
   ['atlas_stamp', 'Prepares a change that records what the sources of the selected Points, of one Tree or of every record cite now, and saves it as a draft. Use it after you have read those records against their sources, never before.', object({ baseline: hash, points: array(id), tree: id, all: only, reason, limit: number(100) }, ['baseline']), 'saves'],

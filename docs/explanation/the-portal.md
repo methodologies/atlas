@@ -40,25 +40,21 @@ arrives from a search or a link sees where the Point stands, what it develops
 into and what other accounts say of it, without reading the rest of the Tree
 first.
 
-In the example in `examples/offline-notes`, the page of "Offline work stays on
-the current device" has a margin headed Product experience: the Base above it,
+In the example in `examples/offline-notes`, the page of "A saved note should reopen offline after a normal close" has a margin headed Product experience: the Base above it,
 the wording decision beneath it, and under "Facets seen from Storage and
 delivery", "The offline promise rests on one normal restart". The [example's
 README](../../examples/README.md) follows that path through both Trees.
 
 ## Two patterns
 
-Every name a reader can choose does one of two things. An underlined name goes to
-the page of what it names: a link in the prose, or a name on home, in Outline
-or in search results. A name with `▸` stands in a margin and opens here: what
-it names opens in the main column, under the Point whose margin named it, as a
-panel with its own margin and its own Close, and its mark turns to `▾`. One
-thing is open per margin. A panel's margin opens further panels inside it, and
-the page's address names the chain of what is open.
+An underline means the name leads to a page. In a margin the underline
+gives way to `▸` as soon as the reader can open the explanation in place.
+The mark becomes `▾` while the panel is open. Its linked title offers
+the full page. Its margin lets the reader follow another connection.
 
-Because a name is drawn as what it does, a reader can tell before choosing it
-whether it will leave the page. Opening in place lets a reader follow a Facet
-into another Tree and back without losing the page they were reading.
+Each margin can have one panel open. The address records the chain.
+A reader can follow a Facet into another Tree and come back one step
+at a time, or send someone the same reading with the panels open.
 
 ## Outline and Help
 

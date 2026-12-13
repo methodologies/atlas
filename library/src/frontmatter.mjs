@@ -1,5 +1,7 @@
 import MarkdownIt from 'markdown-it';
 
+// Bound destinations consistently when indexing a record and rendering it in the Portal.
+export const MAX_HREF_LENGTH = 16384;
 const MAX_TEXT_LENGTH = 4 * 1024 * 1024;
 const MAX_DEPTH = 128;
 const MAX_VALUES = 100_000;
@@ -179,6 +181,15 @@ function markdownLines(text) {
   checkUnicode(text);
   if (/\r(?!\n)/.test(text)) fail("MARKDOWN_LINE_ENDING", "Markdown lines end with LF or CRLF; a CR not followed by LF is not allowed.");
   return text.replace(/\r\n/g, "\n").split("\n");
+}
+
+// The record title keeps visible text. Review also needs the ordered destinations, including
+// references defined elsewhere in the record, so parse the complete Markdown with the same rules.
+export function markdownTitleLinks(content) {
+  const tokens = markdown.parse(withoutHeader(content), {});
+  const index = tokens.findIndex(token => token.type === 'heading_open' && token.level === 0 && token.tag === 'h1');
+  if (index < 0) return [];
+  return tokens[index + 1].children.filter(token => token.type === 'link_open').map(token => token.attrGet('href'));
 }
 
 function titleAndBody(content) {

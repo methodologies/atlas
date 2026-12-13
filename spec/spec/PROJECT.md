@@ -5,12 +5,11 @@ in a browser. PROJECT defaults to the working directory. Opening discovers or
 selects an Atlas and writes nothing. When discovery finds no Atlas, the Portal
 says so and names the command that creates one.
 
-`atlas init` prepares a new Atlas at the selected location through the
-ordinary prepared change: a manifest and a Style. The Style is one of the
-curated definitions, by name, or a complete definition the caller supplies.
-The choice is visible in the draft before anything is applied. An application
-MAY recommend a Style from the intended readers and their questions; it MUST
-NOT choose one silently.
+`atlas init` prepares the manifest and Style for a new Atlas at the
+selected location as an ordinary draft. The caller chooses a curated
+definition by ID or supplies a complete Style. The draft shows the choice
+before anything is applied. An application MAY recommend a Style based on
+the intended readers and their questions. It MUST NOT choose one silently.
 
 Selection precedence is `--atlas PATH`, `atlas.workspace.json`, then discovery.
 The workspace file is strict UTF-8 JSON: `{ "format": 1, "atlasPath": "context" }`.

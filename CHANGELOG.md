@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.3.0
+
+- Choose Field guide or Technical reference when starting an Atlas. Existing Atlases keep their own Styles.
+- Find matching Points and Facets by citation or wording with `absorb`. Follow a staffing change through the Eastbank Library example.
+- Show citation revisions and locators in the Portal and static exports. Drafts show the earlier role when it changes and leave ambiguous citations unpaired.
+- Keep long source labels and the next Point link readable on narrow screens.
+- Report unreadable unstamped sources separately from references beyond the scan limit. Explain when a source needs an access grant.
+- Report draft removal accurately when cleanup stops after a completed apply. Clarify when to keep a draft for recovery.
+
 ## 1.2.0
 
 - Rebuild the Portal as reading pages: one per Point and Facet, a margin map, Outline and Help.

@@ -19,7 +19,7 @@ test('private state uses canonical root identity and leaves authored directories
   const initial = await resolveState(root);
   assert.equal(initial.exists, false);
   await assert.rejects(fs.stat(initial.directory), { code: 'ENOENT' });
-  const plan = prepareInitialization(await openAtlas(root), { id: 'example', title: 'Example', styleId: 'concise-subjects' });
+  const plan = prepareInitialization(await openAtlas(root), { id: 'example', title: 'Example', styleId: 'field-guide' });
   const draft = await saveDraft(root, { plan });
   const state = await resolveState(root);
   assert.equal(state.exists, true);
@@ -42,7 +42,7 @@ test('state ownership and symbolic links cannot redirect a selected Atlas', asyn
   await assert.rejects(resolveState(root), { code: 'STATE_OWNER' });
   await fs.writeFile(owner, JSON.stringify({ format: 'atlas.state/1', root }));
   await fs.symlink(elsewhere, path.join(state.directory, 'drafts'));
-  const plan = prepareInitialization(await openAtlas(root), { id: 'example', title: 'Example', styleId: 'concise-subjects' });
+  const plan = prepareInitialization(await openAtlas(root), { id: 'example', title: 'Example', styleId: 'field-guide' });
   await assert.rejects(saveDraft(root, { plan }), { code: 'UNSAFE_PATH' });
   assert.deepEqual(await fs.readdir(elsewhere), []);
 });
@@ -73,7 +73,7 @@ test('private state refuses case aliases inside the selected Atlas', async t => 
 
 test('ownership metadata that is not JSON is invalid ownership metadata, for every use of the state', async t => {
   const root = await fixture(t);
-  const plan = prepareInitialization(await openAtlas(root), { id: 'example', title: 'Example', styleId: 'concise-subjects' });
+  const plan = prepareInitialization(await openAtlas(root), { id: 'example', title: 'Example', styleId: 'field-guide' });
   const draft = await saveDraft(root, { plan });
   const { directory } = await resolveState(root);
   // A byte that is not UTF-8 inside JSON that names this Atlas is no ownership metadata either: it is never read as a replacement character.

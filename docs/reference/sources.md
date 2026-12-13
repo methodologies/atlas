@@ -198,8 +198,9 @@ atlas --root PATH stamp --point local-persistence
 
 ## The stale report
 
-`stale` (`atlas_stale`) reads every local source within the grants, stamped
-or not, and gives each source reference of every Point and Facet one status.
+`stale` (`atlas_stale`) scans up to 10000 source references from Points and
+Facets, including remote references. Within that scan it checks local sources
+within the grants, stamped or not, and gives each reference one status.
 It rewrites nothing.
 
 | Status | The reference |
@@ -207,7 +208,7 @@ It rewrites nothing.
 | `current` | is local and stamped, and its cited material was read and matches the stamp. |
 | `changed` | is local and stamped, and its cited material was read and differs from the stamp. |
 | `missing` | is local, lies within the grants, and its file does not exist, or its fragment names no heading in a `.md` file (`code` `SOURCE_HEADING_MISSING`), stamped or not. |
-| `denied` | is local and stamped, and was not read; `code` says why, as in [Read a source](#read-a-source): `SOURCE_DENIED`, `SOURCE_RESERVED`, `PATH_SYMLINK`, `PATH_UNSAFE`, `PATH_ALIAS`, `FILE_KIND`, `READ_LIMIT`, `READ_CHANGED` or a platform code. A reference outside the grants is `denied` whether or not its file exists. |
+| `denied` | is local and stamped, and was not read; `code` says why, as in [Read a source](#read-a-source): `SOURCE_DENIED`, `SOURCE_RESERVED`, `PATH_SYMLINK`, `PATH_UNSAFE`, `PATH_ALIAS`, `FILE_KIND`, `READ_LIMIT`, `READ_CHANGED` or a platform code. A stamped reference outside the grants is `denied` whether or not its file exists. |
 | `unstamped` | is local without a stamp. It was read to learn whether what it cites is there; when it could not be read it carries the `code` that says why, and whether it cites anything is not known. |
 | `remote` | is remote, and was not read. |
 
@@ -224,10 +225,10 @@ source once, with the records whose reference to it is changed or missing:
 | `counts` | `references` (how many references the report gave a status) and one count for each status. |
 | `summary` | `{ uri, status, code?, citers }` for each changed or missing source, in the order the records first cite it as changed or missing; `status` is `changed` or `missing`, and `citers` are `{ kind, id, tree, path, on? }`, `on` for a Facet. |
 | `bounds` | `limit`, `offset`, `summary` (`{ available, returned }`), `unread`, `exhaustive` and `next`. |
-| `limits` | What the statuses do not establish. |
+| `limits` | What the statuses leave open. If Atlas could not read any of the `unstamped` references, this list gives their count across the report, including references on other pages. |
 
-**The full form**, with `--full` (`full: true`), adds `references`, every
-reference with its status, as
+**The full form**, with `--full` (`full: true`), adds `references`, each
+reference on the page with its status, as
 `{ from, sourceIndex, source, status, cited?, code?, reason }`: `from` as a
 citer, `source` the reference as authored, and `cited` the cited material
 read, for `current` and `changed`. `bounds` then also has `references`
@@ -237,10 +238,12 @@ read, for `current` and `changed`. `bounds` then also has `references`
 how many it did not read past that bound. `limit` and `offset` page the
 summary, and with the full form the references too, at the same offset.
 `bounds.next` is the INPUT of the next page, `{ offset, limit, expectedIdentity }`
-with `full: true` for the full form, or `null`. A continuation whose
+with `full: true` for the full form, or `null`. Keep the same grants on each
+page. A continuation whose
 `expectedIdentity` is not the Atlas's identity is refused with `STALE`.
-`bounds.exhaustive` is `true` only when nothing remains past this page and no
-reference was left unread. The Library's `staleSources` also takes `records`,
+`bounds.exhaustive` is `true` when no further page remains and no reference
+fell beyond the 10000-reference bound. A complete report can still list
+inaccessible sources. The Library's `staleSources` also takes `records`,
 a list of `{ point }` or `{ tree, facet }`, to read only those records'
 references.
 
@@ -294,12 +297,23 @@ citations, not support, dependence or endorsement.
 | `diagnostics` | `{ code, path, line, column, message }`, below. |
 | `bounds` | `limit`, `references` and `citations` (each `{ available, returned }`), and `exhaustive`. |
 
-In each link, `from` is `{ kind, id, tree, path }`; `location` is
-`{ start, end, line, column }`, the offsets in the file's text and the line
-and column where the link begins; `destination` is `{ start, end }`, the
-offsets of the link's destination, present when it could be located;
-`syntax` is `inline`, `reference` or `autolink`. Raw HTML is not read for
-links.
+Each link records its author in `from` as `{ kind, id, tree, path }`.
+Its `syntax` is `inline`, `reference` or `autolink`. The `location` gives
+`{ start, end, line, column }` in the original file. Offsets count UTF-16
+code units from zero and exclude the end. Lines and columns start at one.
+
+A link that Atlas can locate exactly spans its full Markdown text.
+For an inline link, `destination` gives the `{ start, end }` range of
+the destination when Atlas can locate it. If formatting obscures the
+exact position, `location` has equal offsets at the start of the block
+or table row. For example, a table cell with an escaped pipe can lose
+its original offsets during parsing. Atlas omits `destination` and
+[refuses a move](#move-a-file) that would need to rewrite that link.
+
+The index skips raw
+HTML, including embedded comments. A Markdown destination longer than
+16,384 UTF-16 code units is `unsupported`. Review reports it and continues
+with the other links.
 
 A link resolves in this order. A link to `http://` or `https://` is
 `external`, with `href` its normalized URL, or `unsupported` when it carries a
@@ -355,8 +369,9 @@ echo '{"point":"sync-policy"}' | atlas --root PATH references -
   "status": "ready",
   …
   "citers": [
+    …,
     {
-      "record": { "kind": "point", "id": "delivery-promise", "tree": "product", "path": "trees/product/points/promise.md" },
+      "record": { "kind": "facet", "id": "delivery-dependency", "tree": "product", "path": "trees/product/facets/delivery.md" },
       "references": [
         {
           "from": { … },
@@ -368,10 +383,9 @@ echo '{"point":"sync-policy"}' | atlas --root PATH references -
           "target": { "kind": "point", "id": "sync-policy", "tree": "architecture", "path": "trees/architecture/points/sync.md", "fragment": "" }
         }
       ]
-    },
-    …
+    }
   ],
-  "bounds": { "available": …, "returned": …, "exhaustive": true },
+  "bounds": { "available": 3, "returned": 3, "exhaustive": true },
   …
 }
 ```

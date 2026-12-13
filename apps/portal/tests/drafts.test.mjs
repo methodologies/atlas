@@ -2,9 +2,10 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import path from 'node:path';
 import { openModel } from '../src/model.mjs';
-import { listProposals, openProposal, proposedPoint, proposedFacet, proposedStyle, blockDifference } from '../src/drafts.mjs';
+import { listProposals, openProposal, presentDraft, proposedPoint, proposedFacet, proposedStyle, blockDifference } from '../src/drafts.mjs';
 import { homePage, proposalPage, proposedPointPage, proposedFacetPage, proposedStylePage } from '../src/pages.mjs';
-import { inspectChange, saveDraft } from '../../../library/src/authoring.mjs';
+import { inspectChange, prepareChange, saveDraft } from '../../../library/src/authoring.mjs';
+import { validateFiles } from '../../../library/src/model.mjs';
 import { prepareStamp } from '../../../library/src/references.mjs';
 import { atlas, propose, changes, reason, record, files, check } from './fixture.mjs';
 
@@ -89,6 +90,226 @@ test('a change that only stamps says so: its claim is stamped in blue, not chang
   const both = await openProposal(root, mixed.id, live);
   assert.deepEqual([both.differs, both.stamped, both.stampsOnly], [1, { claims: 1, views: 0 }, false]);
   assert.match(homePage(live, { ...await listProposals(root, live), timeZone: 'UTC' }), /<p class="says">1 Point differs · 1 Point stamped · prepared /);
+});
+
+test('a new destination behind the same title changes a Point or Facet and shows both addresses as text', async t => {
+  const point = 'trees/service/points/crew.md', facet = 'trees/service/facets/gale.md', records = files();
+  const crew = week => records.get(point).replace('Two crew', `[Two crew](https://example.org/log?week=${week}&watch=day)`);
+  const gale = file => records.get(facet).replace('A gale', `[A gale](../../harbour/points/${file}.md)`);
+  const { root } = await atlas(t, items => items.set(point, crew(45)).set(facet, gale('base')));
+  const draft = await propose(root, [{ path: point, content: crew(46) }, { path: facet, content: gale('signal') }], 'Update the links in the crew and gale titles');
+  const proposal = await openProposal(root, draft.id, await openModel(root));
+  assert.deepEqual([proposal.differs, proposal.stamped, proposal.stampsOnly], [1, { claims: 0, views: 0 }, false]);
+  assert.deepEqual([proposal.above, proposal.drawing], [['service-base'], ['vessel:crew-seats']]);
+  const page = proposalPage(proposal, { timeZone: 'UTC' });
+  assert.ok(page.includes('<span class="red">changed</span><a href="service-crew/">Two crew sail every crossing</a>'));
+  assert.ok(page.includes('<span class="red">changed</span><span><span class="cap">Facet, seen from Harbour</span><a href="_/facet/service/gale/">A gale closes the timetable too</a>'));
+  assert.doesNotMatch(page, /stamped|its file only/);
+
+  const claim = proposedPoint(proposal, 'service-crew'), view = proposedFacet(proposal, 'service:gale');
+  for (const { marks } of [claim, view]) assert.deepEqual([marks.word, marks.title, marks.blocks], ['changed', null, null]);
+  const proposed = proposedPointPage(proposal, claim);
+  assert.ok(proposed.includes('<h1>Two crew sail every crossing</h1><p class="file">Title link · https://example.org/log?week=46&amp;watch=day</p>'
+    + '<details class="before"><summary>Before</summary><p class="file">Title link · https://example.org/log?week=45&amp;watch=day</p></details>'));
+  assert.doesNotMatch(proposed, /href="https:|&watch=/);
+  assert.ok(proposedFacetPage(proposal, view).includes('<h1>A gale closes the timetable too</h1><p class="file">Title link · ../../harbour/points/signal.md</p>'
+    + '<details class="before"><summary>Before</summary><p class="file">Title link · ../../harbour/points/base.md</p></details>'));
+});
+
+test('adding or removing title links shows which side has none and keeps the destinations in order', async t => {
+  const point = 'trees/service/points/crew.md', facet = 'trees/service/facets/gale.md', records = files();
+  const { root } = await atlas(t, items => items.set(facet, records.get(facet).replace('A gale', '[A gale](../../harbour/points/base.md)')));
+  const draft = await propose(root, [
+    { path: point, content: records.get(point).replace('Two crew sail every crossing', '[Two crew](timetable.md) sail [each crossing](base.md)') },
+    { path: facet, content: records.get(facet) },
+  ], 'Link the crew to the timetable and remove the gale link');
+  const proposal = await openProposal(root, draft.id, await openModel(root));
+  assert.ok(proposedPointPage(proposal, proposedPoint(proposal, 'service-crew')).includes('<h1>Two crew sail each crossing</h1><p class="file">Title links · timetable.md · base.md</p>'
+    + '<details class="before"><summary>Before</summary><p class="was">Two crew sail every crossing</p><p class="file">No title links</p></details>'));
+  assert.ok(proposedFacetPage(proposal, proposedFacet(proposal, 'service:gale')).includes('<h1>A gale closes the timetable too</h1><p class="file">No title links</p>'
+    + '<details class="before"><summary>Before</summary><p class="file">Title link · ../../harbour/points/base.md</p></details>'));
+  assert.doesNotMatch(proposedPointPage(proposal, proposedPoint(proposal, 'service-base')), /Title link|No title links/);
+});
+
+const crew = sources => record({ id: 'service-crew', sources }, 'Two crew sail every crossing', 'A master and a deckhand are aboard.');
+
+test('a draft names each incomplete reference scan when one more source hides an unchanged title link', () => {
+  const file = 'trees/service/points/crew.md';
+  const full = validateFiles({
+    'atlas.json': JSON.stringify({ format: 'atlas/1.2', id: 'ferry', title: 'Harbour ferry', trees: ['trees/service', 'trees/vessel'] }),
+    'style.md': '# Plain accounts\n\nEach Point states one claim.\n',
+    'trees/service/tree.json': JSON.stringify({ id: 'service', title: 'Service', scope: 'Who sails.', base: 'service-base', children: [{ point: 'service-crew' }] }),
+    'trees/service/points/base.md': record({ id: 'service-base', sources: Array(10000).fill({ uri: 'log.md' }) }, 'The ferry runs daily', 'It sails at noon.'),
+    [file]: crew([]),
+    'trees/vessel/tree.json': JSON.stringify({ id: 'vessel', title: 'Vessel', scope: 'Capacity.', base: 'vessel-base', children: [] }),
+    'trees/vessel/points/base.md': record({ id: 'vessel-base' }, 'Two seats are for [crew](../../service/points/crew.md)', 'The other seats are for passengers.'),
+    'trees/vessel/facets/seats.md': record({ id: 'seats', on: 'vessel-base', via: 'service', targets: ['service-crew'] }, 'The crew need two seats', 'One for each.'),
+  });
+  const change = (view, content) => {
+    const plan = prepareChange(view, { changes: [{ path: file, content }], reason: 'Revise the crew record' });
+    assert.equal(plan.status, 'ready');
+    const proposal = presentDraft({ id: 'crew', revision: 'a'.repeat(64), updatedAt: '2026-11-14T12:00:00Z', plan });
+    return { ...proposal, live: proposal.before, standing: 'ready' };
+  };
+  const pages = proposal => [
+    proposalPage(proposal, { timeZone: 'UTC' }),
+    proposedPointPage(proposal, proposedPoint(proposal, 'service-crew')),
+    proposedPointPage(proposal, proposedPoint(proposal, 'vessel-base')),
+    proposedFacetPage(proposal, proposedFacet(proposal, 'vessel:seats')),
+  ];
+  const checkNotice = (proposal, sides, missing = 'Some links may be missing.') => {
+    const [overview, ...records] = pages(proposal);
+    const notice = `Reference scan incomplete ${sides} the change (10,000-entry limit). ${missing}`;
+    assert.match(overview, /<p class="says">Ready to apply · prepared [^<]*<\/p>\n<p class="says">Reference scan/);
+    assert.ok(overview.includes(`<p class="says">${notice}</p>`));
+    assert.match(overview, /To apply/);
+    for (const page of records) {
+      assert.ok(page.includes(`<p class="says" data-part>${notice}</p>\n</nav>`));
+      assert.equal(page.match(/Reference scan/g).length, 1);
+    }
+  };
+
+  const added = crew([{ uri: 'watch.md' }]), over = change(full, added);
+  assert.deepEqual(over.referenceLimits, { before: null, after: 10000 });
+  assert.deepEqual([...over.words.points], [['service-crew', 'changed']]);
+  assert.deepEqual(over.before.atlas.points.get('service-crew').linkedFrom, ['vessel-base']);
+  assert.deepEqual(over.model.atlas.points.get('service-crew').linkedFrom, []);
+  assert.doesNotMatch(pages(over)[1], /data-open="vessel-base"/);
+  checkNotice(over, 'after');
+
+  const restored = change(over.model.view, crew([]));
+  assert.deepEqual(restored.referenceLimits, { before: 10000, after: null });
+  assert.match(pages(restored)[1], /data-open="vessel-base"/);
+  checkNotice(restored, 'before', 'Some earlier links may be missing.');
+
+  const spaced = change(over.model.view, added.replace('{"id":', '{ "id":'));
+  assert.equal(spaced.words.points.size, 0, 'a file-only change gives the review no targets to check for mentions');
+  assert.deepEqual(spaced.referenceLimits, { before: 10000, after: 10000 });
+  checkNotice(spaced, 'before and after');
+
+  const complete = change(full, crew([]).replace('Two crew', 'Two crew members'));
+  assert.equal(complete.referenceLimits, undefined, 'exactly 10,000 sources still allow a complete scan');
+  for (const page of pages(complete)) assert.doesNotMatch(page, /Reference scan/);
+});
+
+test('a citation revision changes what a Point or Facet cites, independently of its stamp', async t => {
+  const point = 'trees/service/points/crew.md', facet = 'trees/service/facets/gale.md';
+  const log = { uri: 'sources/log.md', locator: 'Week 45', role: 'evidence' };
+  const notice = revision => record({ id: 'gale', on: 'service-timetable', via: 'harbour', targets: ['harbour-base'],
+    sources: [{ uri: 'sources/notice.md', revision }] }, 'A gale closes the timetable too', 'No sailing leaves.');
+  const { root } = await atlas(t, records => {
+    records.set(point, crew([{ ...log, revision: '2025' }, { ...log, revision: '2024' }, { uri: 'sources/chart.md' }]));
+    records.set(facet, notice('12'));
+  });
+  const draft = await propose(root, [
+    { path: point, content: crew([{ ...log, revision: '2024', sha256: 'b'.repeat(64) },
+      { ...log, revision: '<draft> & "notes"' }, { uri: 'sources/chart.md', revision: '2', sha256: 'a'.repeat(64) }]) },
+    { path: facet, content: notice(undefined) },
+  ], 'Cite the revised log and chart and remove the notice revision');
+  const proposal = await openProposal(root, draft.id, await openModel(root));
+  const proposed = proposedPoint(proposal, 'service-crew');
+  assert.deepEqual(proposed.marks.sources.map(({ source, word, before }) => [source.revision, word, before?.revision]), [
+    ['2024', 'stamped', undefined], ['<draft> & "notes"', 'changed', '2025'], ['2', 'changed', null],
+  ], 'match the same revision first when two references to one URI change places');
+  const page = proposedPointPage(proposal, proposed);
+  assert.ok(page.includes('<span class="loc"> · revision &lt;draft&gt; &amp; &quot;notes&quot;</span><span class="loc"> · locator Week 45</span>'
+    + '<details class="before"><summary>Before</summary><p><span>sources/log.md</span><span class="loc"> · revision 2025</span>'));
+  assert.doesNotMatch(page, /<draft>/);
+  const gale = proposedFacet(proposal, 'service:gale');
+  assert.equal(gale.marks.word, 'changed');
+  assert.ok(proposedFacetPage(proposal, gale).includes('<details class="rests" open><summary>1 source</summary><h2 class="cap">Sources</h2>'
+    + '<ul class="sources"><li><span>sources/notice.md</span><details class="before"><summary>Before</summary><p><span>sources/notice.md</span><span class="loc"> · revision 12</span>'));
+});
+
+const logEntry = (revision, week) => ({ uri: 'sources/log.md', role: 'evidence', revision, locator: `Week ${week}` });
+
+async function proposedLog(t, before, after) {
+  const file = 'trees/service/points/crew.md';
+  const { root } = await atlas(t, records => records.set(file, crew(before)));
+  const draft = await propose(root, [{ path: file, content: crew(after) }], 'Revise the crossing log citations');
+  const proposal = await openProposal(root, draft.id, await openModel(root));
+  const point = proposedPoint(proposal, 'service-crew');
+  const list = proposedPointPage(proposal, point).match(/<ul class="sources">.*?<\/ul>/s);
+  assert.ok(list, 'the proposed Point lists its sources');
+  return { marks: point.marks.sources, rows: list[0].match(/<li>.*?<\/li>/gs) ?? [] };
+}
+
+test('a change of role alone names the earlier role, including an unassigned one', async t => {
+  const log = { uri: 'sources/log.md' };
+  const evidence = { ...log, role: 'evidence' };
+  const moved = await proposedLog(t, [evidence], [{ ...log, role: 'background' }]);
+  assert.equal(moved.marks[0].source.role, 'background');
+  assert.ok(moved.rows[0].includes('<summary>Before · Evidence</summary>'));
+  const assigned = await proposedLog(t, [log], [evidence]);
+  assert.ok(assigned.rows[0].includes('<summary>Before · No role</summary>'));
+});
+
+test('a locator that reads like a revision is distinct from the earlier revision', async t => {
+  const log = { uri: 'sources/log.md' };
+  const { rows } = await proposedLog(t, [{ ...log, revision: '12' }], [{ ...log, locator: 'revision 12' }]);
+  assert.match(rows[0], / · locator revision 12<.*<summary>Before<\/summary>.* · revision 12</s);
+});
+
+test('when two log editions change and trade places, each week shows its own earlier edition', async t => {
+  const { marks, rows } = await proposedLog(t,
+    [logEntry('2024', 45), logEntry('2025', 46)],
+    [logEntry('2026', 46), logEntry('2027', 45)]);
+  assert.equal(rows.length, 2);
+  assert.match(rows[0], /revision 2026<.*Week 46<.*<summary>Before<\/summary>.*revision 2025<.*Week 46</s);
+  assert.match(rows[1], /revision 2027<.*Week 45<.*<summary>Before<\/summary>.*revision 2024<.*Week 45</s);
+  assert.deepEqual(marks.map(({ source, word, before }) => [source.revision, source.locator, word, before?.revision, before?.locator]), [
+    ['2026', 'Week 46', 'changed', '2025', 'Week 46'],
+    ['2027', 'Week 45', 'changed', '2024', 'Week 45'],
+  ]);
+});
+
+test('when either earlier edition fits both citations, the log shows additions and removals without Before', async t => {
+  const { marks, rows } = await proposedLog(t,
+    [logEntry('2024', 45), logEntry('2025', 45)],
+    [logEntry('2026', 45), logEntry('2027', 45)]);
+  for (const row of rows) assert.doesNotMatch(row, /class="before"|Before/);
+  assert.equal(rows.length, 4);
+  assert.deepEqual(marks.map(({ source, word, before }) => [source.revision, word, before]), [
+    ['2026', 'new', null], ['2027', 'new', null], ['2024', 'removed', null], ['2025', 'removed', null],
+  ]);
+});
+
+test('an edition can identify a moved passage, but a missing locator cannot', async t => {
+  const edition = revision => ({ uri: 'sources/log.md', revision });
+  const { marks } = await proposedLog(t,
+    [edition('2024'), edition('2025'), edition('2026')],
+    [logEntry('2025', 47), edition('2027'), edition('2028')]);
+  assert.deepEqual(marks.map(({ word, before }) => [word, before?.revision]), [
+    ['changed', '2025'], ['new', undefined], ['new', undefined], ['removed', undefined], ['removed', undefined],
+  ]);
+});
+
+test('a common week cannot choose between an edition change and a title change', async t => {
+  const entry = (revision, title) => ({ ...logEntry(revision, 45), title });
+  const { marks } = await proposedLog(t, [entry('2024', 'Log'), entry('2025', 'Draft log')], [entry('2025', 'Log')]);
+  assert.deepEqual(marks.map(mark => mark.word), ['new', 'removed', 'removed']);
+});
+
+test('a retained week and a reused edition can point to different earlier citations', async t => {
+  const { marks } = await proposedLog(t,
+    [logEntry('2024', 45), logEntry('2025', 46)],
+    [logEntry('2025', 45), logEntry('2027', 46)]);
+  assert.deepEqual(marks.map(mark => mark.word), ['new', 'new', 'removed', 'removed']);
+});
+
+test('a surplus of differently stamped copies leaves no arbitrary partner for the other edition', async t => {
+  const first = logEntry('2024', 45), other = logEntry('2025', 45);
+  const a = { ...first, sha256: 'a'.repeat(64) }, b = { ...first, sha256: 'b'.repeat(64) };
+  for (const copies of [[a, b], [b, a]]) {
+    const added = await proposedLog(t, [first, other], copies);
+    const removed = await proposedLog(t, copies, [first, other]);
+    for (const { marks } of [added, removed]) {
+      assert.deepEqual(marks.map(mark => mark.word), ['new', 'new', 'removed', 'removed']);
+      assert.ok(marks.every(mark => mark.before === null));
+    }
+  }
+  const exact = await proposedLog(t, [a, other], [b, a]);
+  assert.deepEqual(exact.marks.map(({ word, before }) => [word, before?.revision]), [['changed', '2025'], [null, undefined]]);
 });
 
 test('a Point as proposed carries each difference from the Atlas it was prepared against', async t => {
@@ -450,7 +671,7 @@ test('a Point as proposed marks what differs: in its prose block by block, under
 
   const base = proposedPointPage(proposal, proposedPoint(proposal, 'service-base'), { states: ['current', 'current', 'current', 'unstamped', 'denied', 'remote'] });
   assert.match(base, /<div class="unsure"><h2 class="cap">Uncertainty<\/h2><p class="gone">Whether the hourly sailing holds in winter is not recorded\.<\/p><span class="red">removed<\/span><\/div><details class="rests" open><summary>6 sources<span class="blue"> · 1 not checked here<\/span><\/summary>/, 'sources that differ are shown open');
-  assert.match(base, /<li><span>Crossing log<\/span><span class="loc"> · Weeks 45 and 46<\/span><span class="file">sources\/log\.md<\/span><details class="before"><summary>Before<\/summary><p><span>Crossing log<\/span><span class="loc"> · Week 45<\/span><span class="file">sources\/log\.md<\/span><\/p><\/details><\/li>/);
+  assert.match(base, /<li><span>Crossing log<\/span><span class="loc"> · locator Weeks 45 and 46<\/span><span class="file">sources\/log\.md<\/span><details class="before"><summary>Before<\/summary><p><span>Crossing log<\/span><span class="loc"> · locator Week 45<\/span><span class="file">sources\/log\.md<\/span><\/p><\/details><\/li>/);
   assert.match(base, /<li><span>Harbour notice<\/span><span class="file">sources\/notice\.md<\/span><span class="blue">stamped<\/span><\/li>/, 'a source whose stamp alone differs reads the same: it is stamped, in blue, not changed');
   assert.match(base, /<li><span>The week in full<\/span><span class="file">sources\/log\.md#week-45<\/span><span class="red">new<\/span><\/li><li><span class="gone"><span>sources\/gone\.md<\/span><\/span><span class="red">removed<\/span><\/li>/);
 

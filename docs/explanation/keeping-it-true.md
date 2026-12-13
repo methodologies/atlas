@@ -1,103 +1,107 @@
 # Keeping an Atlas true
 
-An Atlas is worth reading only while what it says agrees with the project it
-explains. This page explains why keeping it so takes work of its own, what
-Atlas can and cannot tell about it, and the means it offers: stamps on what
-was read, a report of what went stale, readers who were not there, and Checks.
-
-## Nothing in the project tests an Atlas
-
-An Atlas binds nothing in the project it explains, so nothing in that project
-tests it. It stays true through how it is changed and how it is read ([Keeping
-an Atlas true](../../spec/SPEC.md#keeping-an-atlas-true)). When a Point
-drifts from the document it explains, nothing in the project fails, and the
-wrong Point stays wrong until a reader finds it ([Keep it
-true](../../spec/OPERATING.md#keep-it-true)).
+A project can pass its tests while its Atlas goes stale. Suppose a new
+test shows that an app recovers a saved note after a forced close.
+A Point that says “Recovery after a forced close is untested” is now
+wrong. The [project can change](../../spec/SPEC.md#keeping-an-atlas-true)
+without invalidating any Atlas file.
 
 ## Three claims, three kinds of evidence
 
-Structural validity, agreement with the sources and usefulness to a reader are
-distinct claims, each with its own evidence. Validation establishes the first.
-The second is established by reading statements against the material they
-cite, and the third by readers who have only the Atlas. An author's own reading
-of their change establishes neither of the last two, and nothing may present
-one of these claims as another ([Keeping an Atlas
-true](../../spec/SPEC.md#keeping-an-atlas-true)).
+[Validation](../../spec/spec/FORMAT.md#validation-and-captured-views)
+establishes that the records fit together as an Atlas. A valid Point
+could still claim that an offline note survived a crash while citing
+a trial in which the writer closed the app normally.
 
-Atlas itself establishes only the first. A candidate that validates is well
-formed, and that says nothing yet about whether it is true or useful ([Change:
-prepare whole, review,
-apply](../../spec/OPERATING.md#change-prepare-whole-review-apply)).
+An auditor can spot that error by comparing the claim with the trial
+report. A writer reading the Atlas alone can show whether the explanation
+is useful. Would they count on recovering the note after a crash?
+The author knows how the trial ran and may fill gaps from memory.
+The [specification](../../spec/SPEC.md#keeping-an-atlas-true)
+requires independent evidence for source agreement and usefulness.
 
 ## Stamps and the stale report
 
-A source reference may carry a stamp: the hash of the cited material as it
-stood when the explanation was last checked against it. A stamp that no longer
-matches shows that the material changed. That is a reason to read the
-explanation again. It does not establish that the explanation is false, and a
-matching stamp does not establish that it is true ([Sources and
-Types](../../spec/SPEC.md#sources-and-types)). For a local Markdown file
-cited with a fragment, the cited material is the named section, so a reference
-to a section goes stale only when that section changes ([Source
-reference](../../spec/spec/FORMAT.md#source-reference)).
+A source reference can carry a [stamp](../../spec/SPEC.md#sources-and-types),
+the hash of the material a maintainer checked an explanation against.
+A match means the cited material reads the same today. A mistaken
+claim about a crash can still have a matching stamp. A mismatch calls
+for another reading, even if the edit turns out to be a spelling correction.
 
-[`stamp`](../reference/cli.md#stamp) prepares an ordinary change that records
-the current hashes; nothing is stamped until it is applied. A stamp records
-what the maintainer checked the explanation against, so a maintainer stamps a
-Point after reading it against its sources, not before
-([Sources](../../spec/spec/OPERATIONS.md#sources)).
+The [scope of a citation](../../spec/spec/FORMAT.md#source-reference)
+determines which edits its stamp can reveal. In
+[Offline Notes](../../examples/README.md#offline-notes), all 13 references
+start stamped and current.
 
-[`stale`](../reference/cli.md#stale) reads the local sources within the grants
-and gives each reference one status: `current`, `changed`, `missing`,
-`denied`, `unstamped` or `remote`. It lists each changed or missing source
-once, with the records that cite it, and rewrites nothing. One report reads at
-most 10000 references and says how many it left unread. A stamped local source
-that could not be read, for example because it lies outside the grants, is
-`denied`, never `current` ([Sources](../../spec/spec/OPERATIONS.md#sources)),
-and that says nothing about whether it changed. The Portal marks a `changed`,
-`missing` or `denied` source on each page, and no other ([Marks come with
-words](the-portal.md#marks-come-with-words)).
+The [trial report](../../examples/offline-notes/sources/trial.md) gives
+its date only in the heading. The
+[Observation](../../examples/offline-notes/trees/architecture/points/local.md)
+cites the whole file for the date and conditions. It also cites
+[Limits](../../examples/offline-notes/sources/trial.md#limits) for the
+cases the trial left open. Correcting the date alone marks the whole-file
+reference `changed` and leaves the other twelve `current`. Those include
+both references to Limits, one from the Observation and one from the
+[Facet on the offline promise](../../examples/offline-notes/trees/product/facets/local-limit.md).
 
-In the example in `examples/offline-notes`, all thirteen source references are
-stamped and current. On a copy, a few words added to one sentence of the
-brief's "Offline work" section put three of them in the report as `changed`:
-the one that cites that section, from "Offline work stays on the current
-device", and the two that cite the whole brief, from the Base Points of both
-Trees. The other ten stay `current`. The report names three Points to read
-again, not the whole Atlas.
+In a separate copy, suppose the team adds one sentence to the brief’s
+[Offline work](../../examples/offline-notes/sources/brief.md#offline-work)
+section requiring saved notes to survive a forced close. Three references
+show `changed`. The Point `offline-work` cites that section and both Base
+Points cite the whole brief. The other ten stay `current`. The new
+requirement goes beyond the evidence of one normal restart on the same
+device.
+
+The [stale report](../../spec/spec/OPERATIONS.md#sources) lists
+each changed or missing source with the records that cite it. Atlas
+can compare only local material it can read. A stamped source outside
+the granted directories is `denied`. An unreadable local reference
+without a stamp remains `unstamped`. The [report’s `limits`](../reference/sources.md#the-stale-report)
+count failed reads of unstamped sources. A separate field, `bounds.unread`,
+counts references beyond the scan limit.
+
+A maintainer checks the affected explanations before
+[stamping them again](../how-to/keep-it-true.md#stamp-what-was-read).
+Selecting a Point includes its attached Facets, so they need the same
+review. The new hashes enter the Atlas only when the
+[stamp draft](../../spec/spec/OPERATIONS.md#sources) is applied.
 
 ## Readers who were not there
 
-An author cannot see the gaps in their own explanation, so the guide asks for
-separate readers, each with one job: an auditor who reads the changed Points
-against their sources, question readers who have only the Atlas, and a whole
-reader who reads one account from top to bottom ([Keep it
-true](../../spec/OPERATING.md#keep-it-true)). The auditor gives the
-second of the three claims its evidence, and the question readers the third.
-Readers are wrong too, and findings do not reach zero, so the guide has each
-finding checked against the files and each round decide in advance what ends
-it. [Check an Atlas with fresh readers](../how-to/check-with-fresh-readers.md)
-gives the steps.
+The [operating guide](../../spec/OPERATING.md#keep-it-true)
+separates three jobs. An auditor reads the proposed statements against
+their sources, including the titles, dates and qualifications. A question
+reader gets only the Atlas and a question. A whole reader follows one
+account from its Base to its last Point, looking for contradictions
+and claims that exceed the evidence beneath them.
+
+A new trial that nobody has cited can change the answer without
+affecting a single stamp. If it tests a forced close, the original
+trial’s limits still hold. A general claim that a forced close has
+never been tested now needs revision.
+
+The [draft review](../../spec/spec/OPERATIONS.md#prepared-changes-and-recovery)
+identifies the Points above a changed finding and the Facets that use
+it. A reviewer follows the finding through Product’s Facet to the
+[Point it qualifies](../../examples/offline-notes/trees/product/points/offline.md).
+Someone starting at that Point needs to know what remains untested
+even if they never open the Facet.
+
+A reader can find the right Point and still draw the wrong conclusion.
+A [round with fresh readers](../how-to/check-with-fresh-readers.md)
+tests search and understanding separately. For a draft, a copy containing
+only the proposed records lets readers test the change while the live
+Atlas still holds the earlier text.
 
 ## Checks
 
-A Check states a requirement that changes to the Atlas must meet, how to verify
-it and what failure means. Checks are optional. A `required` Check must pass, by
-the reviewer's report, before whoever authorizes a change applies it; an
-`advisory` one informs that decision without deciding it ([Style and
-Checks](../../spec/SPEC.md#style-and-checks)). Only active Checks
-govern. The reviewer verifies an applicable Check against the exact candidate
-and reports `pass`, `fail` or `unable` with its evidence to whoever authorizes
-the change ([Checks](../../spec/spec/OPERATIONS.md#checks)).
+A project can adopt [Checks](../../checks/README.md) in its
+`.checks/` folder. For example, `evidence-review` asks whether changed
+claims agree with their sources. `reader-questions` asks whether readers
+can find and use the explanations the project keeps for them.
 
-Atlas establishes only that a Check is well formed. It lists every Check with
-its complete text and status, and never evaluates one or runs an evaluator.
-That fits the three claims: whether a change agrees with its sources, or serves
-a reader, is a reader's finding, which validation cannot establish.
-
-The [shipped Checks](../../checks/README.md) ask for those two
-findings, and a project adopts one by copying its file into the Atlas's
-`.checks/` folder. `evidence-review` requires that every changed statement
-stay within the material it cites, read by someone who did not write the
-change; `reader-questions` requires that readers with only the Atlas can answer
-the questions it is kept to answer. The shipped example keeps no Checks.
+Atlas [lists each Check](../../spec/spec/OPERATIONS.md#checks)
+and validates its form. Reviewers assess each applicable active Check
+against the exact candidate and report `pass`, `fail` or `unable` with
+their evidence. A [required Check](../../spec/SPEC.md#style-and-checks)
+must pass before application. An advisory Check informs the owner’s
+decision. The owner still decides whether to apply that revision.

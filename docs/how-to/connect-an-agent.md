@@ -1,6 +1,7 @@
 # Connect an agent
 
-Use this guide when an agent should read or keep an Atlas.
+Connect an agent so it can pick up a project from its Atlas and
+propose updates as it learns more.
 
 The agent reaches the Atlas through Atlas's MCP server, which its host starts
 for that one Atlas. You print the configuration that starts it, add it to the
@@ -124,5 +125,19 @@ Ask the agent the same question as above. It reads the title with
     "title": "Notes app",
 ```
 
-You now have an agent that reports the Atlas's title, Style and Trees as the
-Atlas holds them. Every command is in [The atlas command](../reference/cli.md).
+## Put the connection to use
+
+If the Atlas is empty, [start with the first Tree](start-an-atlas.md#next).
+Otherwise, give your agent a task and these instructions.
+
+> Consult the Atlas before you start. Find the claims this task depends
+> on and check the evidence you need.
+>
+> If you learn something that changes or extends an explanation, absorb
+> it into the Atlas. Cite what you checked, flag what remains uncertain
+> and leave the draft for my review.
+
+[Follow the path](read-an-atlas.md#give-an-agent-the-path-to-a-point)
+the agent used. If it [prepared a draft](absorb-material.md), read the
+revised explanation as someone coming to the project in a new session.
+Every command is in [The atlas command](../reference/cli.md).

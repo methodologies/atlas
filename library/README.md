@@ -35,7 +35,7 @@ directory to choose where
 | --- | --- | --- |
 | Read | `openAtlas` captures an Atlas as a view with its identity, status and diagnostics; `validateFiles` does the same for files in memory. `getPoint`, `getTree`, `getFacet` read one record with its context. `summarizeAtlas` lists the records in bounded pages; `compareViews` says which files differ between two views; `readJsonChunk` returns a large result as exact JSON text in chunks. `listStyles` and `getStyle` give the curated Styles. | [Reading](../docs/reference/reading.md#inspect) |
 | Find | `searchAtlas` ranks Points and Facets lexically. `route` returns a reading path for a Point, a Tree, a Facet or a question, in read or discover mode. | [Reading](../docs/reference/reading.md#search), [Route](../docs/reference/reading.md#route) |
-| Change | `writeCandidate` writes the candidate folder. `prepareChange`, `prepareChangeFromDisk`, `prepareFromCandidate`, `prepareInitialization` and `prepareMove` prepare a plan. `inspectChange` reads a plan's two sides; `reviewChange` and `reviewImpact` give its effects. `saveDraft`, `loadDraft`, `listDrafts`, `deleteDraft` and `summarizeDraft` keep and show drafts. `applyDraft` writes a draft at its exact revision, and `applyBlocker` says what would stop the next apply; `listTransactions` and `recoverChange` roll back an interrupted apply. `stateHome`, `resolveState` and `isPrivateStatePath` locate private state, and `checkStateLocation` says whether it can be used. `inspectAbsorb` shows where incoming material may belong. | [Changes](../docs/reference/changes.md); [absorb](../docs/reference/cli.md#absorb) |
+| Change | `writeCandidate` writes the candidate folder. `prepareChange`, `prepareChangeFromDisk`, `prepareFromCandidate`, `prepareInitialization` and `prepareMove` prepare a plan. `inspectChange` reads a plan's two sides; `reviewChange` and `reviewImpact` give its effects. `saveDraft`, `loadDraft`, `listDrafts`, `deleteDraft` and `summarizeDraft` keep and show drafts. `applyDraft` writes a draft at its exact revision, and `applyBlocker` says what would stop the next apply; `listTransactions` and `recoverChange` roll back an interrupted apply. `stateHome`, `resolveState` and `isPrivateStatePath` locate private state, and `checkStateLocation` says whether it can be used. `inspectAbsorb` finds Points and Facets by exact source URI or wording and explains the matches, possible owners and connections. | [Changes](../docs/reference/changes.md); [absorb](../docs/reference/cli.md#absorb) |
 | Sources and stamps | `referenceIndex`, `resolveReference`, `directCiters` and `sourceCitations` follow links and citations as authored. `markdownHeadingIds` names a text's headings. `validateSource` checks a source reference; `readSource`, `observeSource` and `citedMaterial` read what it cites within grants. `prepareStamp` prepares stamps; `staleSources` reports how each source stands against its stamp. | [Sources and stamps](../docs/reference/sources.md) |
 
 How Checks are listed is in [Reading](../docs/reference/reading.md#a-record), and how a draft reports them in [Changes](../docs/reference/changes.md#review).
@@ -52,7 +52,7 @@ ask how its sources stand:
 import { openAtlas, route, staleSources } from './library/src/index.mjs';
 
 const view = await openAtlas('examples/offline-notes');
-const found = route(view, { query: 'server receipt', mode: 'discover', limit: 1 });
+const found = route(view, { query: 'delivery wording', kinds: ['point'], mode: 'discover', limit: 1 });
 const reading = route(view, found.selected[0].point.selector);
 const stale = await staleSources(view);
 console.log(view.status, found.status, reading.selected[0].point.title);
@@ -61,7 +61,7 @@ console.log(stale.counts);
 
 ```text
 $ node --input-type=module -e "$(cat example.mjs)"
-ready ambiguous A note is “Saved on this device” until a server receipt makes it “Sent for sync”
+ready ambiguous “Sent for sync” requires a receipt for the same revision
 {
   references: 13,
   current: 13,

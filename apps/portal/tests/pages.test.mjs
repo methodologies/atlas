@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import path from 'node:path';
-import { openModel, sourceStates } from '../src/model.mjs';
+import { openModel, present, sourceStates } from '../src/model.mjs';
+import { validateFiles } from '../../../library/src/model.mjs';
 import { homePage, pointPage, facetPage, helpPage, diagnosticsPage, absentPage, missingPage, standing, contentPolicy } from '../src/pages.mjs';
 import { atlas, files, record } from './fixture.mjs';
 
@@ -33,7 +34,7 @@ test('home shows the Atlas title and each Tree with its top Point, its scope and
   assert.match(home, /<title>Harbour ferry<\/title>/);
   assert.match(home, /<header class="strip" data-strip><a class="title" href="\.\/">Harbour ferry<\/a><div class="tools"><a class="control help" href="_\/help\/" aria-label="Help">\?<\/a><\/div><\/header>/, 'the strip holds the title and Help; the script adds search; home has no Outline to lead to itself');
   assert.match(home, /<h1>Harbour ferry<\/h1>/);
-  assert.match(home, /<ol class="accounts" data-accounts><li><h2 class="tree">Service<\/h2><div><a class="claim" href="service-base\/" data-id="service-base">The ferry sails on the hour while the harbour is open<\/a><p class="scope">What a passenger can rely on, and where that stops\.<\/p><details class="outline map"><summary>6 Points<\/summary>/);
+  assert.match(home, /<ol class="accounts" data-accounts id="outline"><li><h2 class="tree">Service<\/h2><div><a class="claim" href="service-base\/" data-id="service-base">The ferry sails on the hour while the harbour is open<\/a><p class="scope">What a passenger can rely on, and where that stops\.<\/p><details class="outline map"><summary>6 Points<\/summary>/);
   assert.match(home, /<ul><li><a href="service-timetable\/" data-id="service-timetable">The timetable holds in daylight<\/a><ul><li><a href="service-fog\/" data-id="service-fog">Sailings stop in fog below 200 metres<\/a><span class="std"> · Decision · selected<\/span><ul><li><a href="service-refund\/" data-id="service-refund">A stopped sailing is refunded in full &amp; &quot;at once&quot;<\/a><ul><li><a href="service-claim\/" data-id="service-claim">A refund is claimed at the quay office<\/a><\/li><\/ul><\/li><\/ul><\/li><\/ul><\/li><li><a href="service-crew\/" data-id="service-crew">Two crew sail every crossing<\/a><\/li><li><a href="service-count\/" data-id="service-count">Forty crossings were counted in the first week of November<\/a><span class="std"> · Observation · 3 November 2026<\/span><\/li><\/ul><\/details>/, 'the outline nests as the Tree does, a typed Point with its standing after its title');
   assert.match(home, /<h2 class="tree">Harbour<\/h2><div><a class="claim" href="harbour-base\/" data-id="harbour-base">The harbour authority closes the mouth in a gale<\/a><p class="scope">When the harbour authority opens and closes the mouth\.<\/p><details class="outline map"><summary>1 Point<\/summary>/);
   assert.match(home, /The engine holds &lt; 5 knots at idle/, 'an authored title is text, never markup');
@@ -74,12 +75,12 @@ test('a Point\'s main column holds its standing, its title, its prose as written
   const rests = pointPage(model, 'service-base', { states: (await sourceStates(model, [base]))[0] });
   assert.ok(rests.includes('<footer class="foot" data-foot><div class="unsure"><h2 class="cap">Uncertainty</h2><p>Whether the hourly sailing holds in winter is not recorded.</p></div>'
     + '<details class="rests"><summary>6 sources<span class="red"> · 1 changed since this was checked · 1 missing</span><span class="blue"> · 1 not checked here</span></summary>'
-    + '<h2 class="cap">Evidence</h2><ul class="sources"><li><span>Crossing log</span><span class="loc"> · Week 45</span><span class="file">sources/log.md</span></li></ul>'
+    + '<h2 class="cap">Evidence</h2><ul class="sources"><li><span>Crossing log</span><span class="loc"> · locator Week 45</span><span class="file">sources/log.md</span></li></ul>'
     + '<h2 class="cap">Background</h2><ul class="sources"><li><span>Harbour notice</span><span class="file">sources/notice.md</span><span class="red flag"><span aria-hidden="true">△ </span>changed since this was checked</span></li></ul>'
     + '<h2 class="cap">Examples</h2><ul class="sources"><li><span>sources/gone.md</span><span class="red flag"><span aria-hidden="true">✗ </span>missing</span></li></ul>'
     + '<h2 class="cap">Implementation</h2><ul class="sources"><li><span>sources/chart.md</span></li></ul>'
     + '<h2 class="cap">History</h2><ul class="sources"><li><span>Company policy</span><span class="file">outside/policy.md</span><span class="blue flag"><span aria-hidden="true">○ </span>not checked here</span></li></ul>'
-    + '<h2 class="cap">Sources</h2><ul class="sources"><li><a class="out" href="https://example.org/harbour-rules" target="_blank" rel="noopener noreferrer">Harbour rules</a></li></ul></details></footer>'),
+    + '<h2 class="cap">Sources</h2><ul class="sources"><li><a class="out" href="https://example.org/harbour-rules" target="_blank" rel="noopener noreferrer">Harbour rules</a><span class="loc"> · revision 2026-10</span></li></ul></details></footer>'),
   'the sources stand behind a native disclosure, grouped by role in a fixed order, and its closed line says how many no longer match and, in blue, how many stamps could not be checked here');
   assert.ok(pointPage(model, 'service-base').includes('<summary>6 sources</summary>'), 'nothing is said of a source that was not read');
   const unstamped = pointPage(model, 'service-base', { states: ['unstamped', 'unstamped', 'unstamped', 'unstamped', 'unstamped', 'remote'] });
@@ -95,7 +96,7 @@ test('a Point\'s main column holds its standing, its title, its prose as written
   assert.equal((some.match(/<span class="blue flag"><span aria-hidden="true">○ <\/span>not checked here<\/span>/g) ?? []).length, 2, 'and each is marked');
   // In the local service a source the grants reach is a link to its own page; the export gives none (see the export test).
   const served = pointPage(model, 'service-base', { states: (await sourceStates(model, [base]))[0], served: [true, true, true, true, false, false] });
-  assert.ok(served.includes('<li><a href="../_/source/?uri=sources%2Flog.md">Crossing log</a><span class="loc"> · Week 45</span><span class="file">sources/log.md</span></li>'));
+  assert.ok(served.includes('<li><a href="../_/source/?uri=sources%2Flog.md">Crossing log</a><span class="loc"> · locator Week 45</span><span class="file">sources/log.md</span></li>'));
   assert.ok(served.includes('<li><span>Company policy</span><span class="file">outside/policy.md</span>'), 'one the grants do not reach is not');
   assert.ok(served.includes('<a class="out" href="https://example.org/harbour-rules" target="_blank" rel="noopener noreferrer">Harbour rules</a>'), 'a remote one leads where it always did');
   assert.ok(pointPage(model, 'service-count', { states: ['current'], served: [true] }).includes('<a href="../_/source/?uri=sources%2Flog.md%23week-45#week-45">sources/log.md#week-45</a>'), 'a cited section is the page\'s fragment too, so the reader lands on it');
@@ -144,6 +145,24 @@ test('a Point\'s margin is the map of where it stands: the outline around it, th
   ], 'a Base stands alone at the top of its Tree');
 });
 
+test('current and published Point margins show the reference limit even when neither link list remains', () => {
+  const records = new Map([...files()].filter(([file]) => !file.startsWith('sources/')));
+  const full = present(validateFiles(records));
+  assert.match(pointPage(full, 'harbour-signal'), /data-open="service-fog"/);
+  assert.doesNotMatch(pointPage(full, 'harbour-signal'), /Reference scan/);
+  records.set('trees/service/points/crew.md', record({ id: 'service-crew', sources: Array(10000).fill({ uri: 'log.md' }) },
+    'Two crew sail every crossing', 'A master and a deckhand are aboard.'));
+  const view = validateFiles(records);
+  for (const model of [present(view), present(view, { trees: ['service', 'harbour'], sourceBase: 'https://example.org/ferry/' })]) {
+    const page = pointPage(model, 'harbour-signal');
+    wellFormed(page, '../');
+    assert.deepEqual(margin(page).slice(1), ['<p class="says" data-part>Reference scan incomplete (10,000-entry limit). Some links may be missing.</p>']);
+    assert.ok(page.includes('<a href="../service-fog/">the ferry stops</a>'), 'a link in the prose still leads to its Point');
+    assert.doesNotMatch(facetPage(model, 'service:gale'), /Reference scan/, 'the Facet margin follows its declared targets');
+    assert.doesNotMatch(homePage(model), /Reference scan/);
+  }
+});
+
 test('a Point that stands too far above to be shown in the outline is still said when the prose refers to it', async t => {
   const { root } = await atlas(t, records => {
     records.set('trees/service/points/claim.md', record({ id: 'service-claim' }, 'A refund is claimed at the quay office', 'The passenger shows the ticket at the quay office, whenever [the ferry sails](base.md) and [fog](fog.md) has not stopped it.'));
@@ -170,7 +189,7 @@ test('a Facet has a page: its Trees, title, prose and foot, and in the margin th
   ]);
   assert.match(page, /<nav class="margin" aria-label="Where this stands">/);
   const gale = model.atlas.facets.get('service:gale');
-  assert.match(facetPage(model, 'service:gale', { states: (await sourceStates(model, [gale]))[0] }), /<footer class="foot" data-foot><details class="rests"><summary>1 source<\/summary><h2 class="cap">Evidence<\/h2><ul class="sources"><li><span>Harbour notice<\/span><span class="file">sources\/notice\.md<\/span><\/li><\/ul><\/details><\/footer>/, 'a Facet rests on its own sources');
+  assert.match(facetPage(model, 'service:gale', { states: (await sourceStates(model, [gale]))[0] }), /<footer class="foot" data-foot><details class="rests"><summary>1 source<\/summary><h2 class="cap">Evidence<\/h2><ul class="sources"><li><span>Harbour notice<\/span><span class="loc"> · revision 12<\/span><span class="file">sources\/notice\.md<\/span><\/li><\/ul><\/details><\/footer>/, 'a Facet rests on its own sources');
 
   const alone = await openModel(root, { trees: ['service'] });
   const outside = facetPage(alone, 'service:fog-radar');

@@ -1,9 +1,14 @@
 // Authored Markdown, rendered for reading. Authored HTML is escaped and never runs, an image is
 // named and never loaded, and a link goes only where the caller's `link` says a reader may go.
 import MarkdownIt from 'markdown-it';
+import { MAX_HREF_LENGTH } from '../../../library/src/frontmatter.mjs';
 
-const md = new MarkdownIt({ html: false, linkify: false, typographer: false });
+// Recognize HTML boundaries just as the reference index does. Emit only escaped
+// text, including for an apparent Markdown link inside an HTML comment.
+const md = new MarkdownIt({ html: true, linkify: false, typographer: false });
 const escape = md.utils.escapeHtml;
+md.renderer.rules.html_inline = (tokens, index) => escape(tokens[index].content);
+md.renderer.rules.html_block = (tokens, index) => `<p>${escape(tokens[index].content.trimEnd())}</p>\n`;
 
 md.renderer.rules.image = (tokens, index) => {
   const words = tokens[index].content.trim();
@@ -12,6 +17,7 @@ md.renderer.rules.image = (tokens, index) => {
 
 /** Where one authored link leads: a page of this Atlas, a page outside it, or nowhere a reader can follow. */
 function destination(href, link) {
+  if (href.length > MAX_HREF_LENGTH) return null;
   const found = link?.(href);
   if (found) return found;
   if (!/^https?:\/\//i.test(href)) return null;

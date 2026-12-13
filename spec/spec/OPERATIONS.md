@@ -42,6 +42,10 @@ Route accepts an exact Point, an exact Tree, an exact Facet with its Tree, or
 a question, and optional detail, type and result bounds. It returns a suggested reading path with orientation, selected
 Points, supporting detail and relevant Facets. It explains inclusion using
 exact identity, authored ancestry, text matches or explicit Facet attachment.
+In read mode a Facet can match the query and also bear on a selected or
+supporting Point. Return it once per owning Tree and Facet ID with both
+kinds of reason. Preserve the distinction between an attachment to the
+Point and one to an ancestor.
 
 Route preserves original explanations, source references and uncertainty. A
 decision's standing and an observation's date remain visible. It MUST NOT
@@ -67,8 +71,10 @@ reserved paths remain excluded even under broader grants. Real-path
 containment and symbolic-link checks apply before access. At most 100 roots
 can be granted. External URLs are
 returned as references and are never fetched. Missing or denied sources remain
-explicit limits on the evidence inspected. A read of a stamped reference
-reports whether the cited material still matches the stamp.
+explicit limits on the evidence inspected. The author's `revision` identifies
+the edition cited. It does not select the bytes Atlas reads or grant access
+to them. When Atlas reads the cited material and the reference has a stamp,
+it compares those bytes with the stamp.
 
 Stamping records the cited material's current hash in the source references
 of selected Points and Facets. It reads only local sources within the
@@ -77,29 +83,58 @@ ordinary change; nothing is stamped until that change is applied. A stamp
 records what the maintainer checked the explanation against, so a maintainer
 stamps a record after reading it against its sources, not before.
 
-The stale report reads every local source within grants, stamped or not, and
-gives each reference one status: `current`, `changed`, `missing`, `denied`, `unstamped`
+Within its scan limit, the stale report checks local sources within the
+grants, stamped or not. It MUST distinguish the statuses `current`,
+`changed`, `missing`, `denied`, `unstamped`
 for a local reference without a stamp, or `remote`. A stamped reference
 outside the grants is `denied` whether or not its file exists, since nothing
 outside them is looked at. Within the grants, a stamped source that was not
 read (not a regular file, over the read limit, or changed during the read) is
 `denied`, with a code that says why, and a local reference whose file is
 absent, or whose fragment names no heading in a Markdown file, is `missing`
-whether or not it is stamped. One report reads at
-most 10000 references; beyond that it says how many it did not read and does
-not call itself exhaustive. It lists each changed or
-missing source once with the records that cite it. It MUST distinguish these
-statuses; an unread source is never reported as current. The report rewrites
-nothing.
+whether or not it is stamped.
+
+An inaccessible local reference without a stamp stays `unstamped`. If any
+such reads fail, `limits` gives their count across the references inspected,
+even on a summary page with no `denied` references. The full report gives the
+reason for each failed read. Separately, `bounds.unread` counts references
+beyond the 10000-reference scan limit. A report with unread references
+beyond that limit MUST NOT claim to be exhaustive.
+
+The summary lists each changed or missing source once with the records
+whose reference is changed or missing. An unread source MUST NOT be
+reported as current. The report rewrites nothing.
 
 ## Absorb
 
-Absorb inspection accepts incoming material and its source identity, then
-supplies candidate Points, possible owning Trees and existing Facets that
-bear on it. The author makes the semantic decision within the Style: update
-the owning explanation, add a development, add a Facet or a reference, record
-a conflict, or leave the material out. The reason given with the prepared
-change states those decisions.
+Absorb inspection accepts incoming text and one source reference. It
+preserves both as supplied. It MUST look for Points and Facets that cite
+the exact incoming URI, including its fragment, even when no words match.
+The citation is a lead. The same URI may name another revision or appear
+with a different role, locator or stamp. Inspection identifies each
+matching entry in the record’s sources. It reads no source content.
+
+Point and Facet text are searched independently. Each list gives exact
+citers priority over matches by wording alone. A Facet can be a candidate
+even if neither its host nor its targets match. Inspection also follows
+the returned Points to their attached and incoming Facets. It keeps all
+applicable reasons together, once per Point ID or owning Tree and Facet
+ID. A Facet match by itself MUST NOT classify its host or targets as
+matching Points.
+
+A Tree filter restricts direct matches and possible owners to that Tree.
+An incoming Facet owned elsewhere can still explain how another account
+uses a returned Point. The result distinguishes matches by citation,
+wording, Tree scope and recorded connection. It reports the bounds of the
+word searches separately from limits on the returned lists. Possible
+owners reflect the direct matches before the lists are shortened.
+The display limit MUST NOT displace a Tree from its rank among possible
+owners. Absence of a match leaves relevance open.
+
+The author decides whether to update an owning explanation, add a
+development, add a Facet or a reference, record a conflict or leave the
+material out. The reason given with the prepared change states those
+decisions.
 
 Changed Points prompt inspection of the Points above them, their attached
 Facets and the Facets of other accounts that target them. This review set is
@@ -124,6 +159,14 @@ records in private state the identity of the Atlas it copied, once the copy
 is whole, and preparing from that folder is refused as stale once the Atlas
 has changed or when no such record is there, so an old or partial copy cannot
 undo a change applied since.
+
+When validating a candidate, the CLI and MCP report missing files and headings in
+`missingSources` and unresolved links in `linkDiagnostics`. Each list shows
+up to 100 entries, with totals in `bounds`. The count `unreadSources` includes
+inaccessible local references and all references beyond the scan limit.
+`limits` explains the omissions. These findings do not invalidate a
+candidate. When the candidate itself is invalid, these checks do not run.
+
 Symbolic links in a candidate are refused by name, as is a candidate that
 contains the Atlas, and a file in a record folder that no record path admits.
 Through the MCP server a candidate is the candidate folder or an absolute path
@@ -137,13 +180,19 @@ Invalid drafts can be inspected and repaired, but MUST NOT be applied. Initializ
 boundary. Raw repairs expose the original bytes as `beforeBase64`; null text
 does not mean the file was absent.
 
-The effects of a draft name every record that is new, changed or removed and,
-for a Point, what changed in it (its title, explanation, sources, uncertainty,
-placement, type or standing); the Points above each changed Point, the attached and
-incoming Facets, direct citers, link diagnostics, and whether the Style or a
-Check differs. They are read against the draft's own baseline, so a draft
-that creates an Atlas or repairs one that does not validate can be reviewed
-like any other. A complete candidate reads through the ordinary reading
+The effects of a draft name every new, changed or removed record. For a
+Point they identify what changed in its title, explanation, sources,
+uncertainty, placement, type or standing. When a Point or Facet title
+keeps its words but changes a link destination, the title has changed.
+Review shows the earlier and proposed destinations in order.
+
+Review includes the Points above each changed Point, attached and incoming
+Facets, every direct citer found by the reference scan, link diagnostics
+and changes to the Style or Checks. If a scan stops early, both the summary
+and the full review identify which side is incomplete. Review uses the
+draft's own baseline, including for creation and repair.
+
+A complete candidate reads through the ordinary reading
 operations, visibly separate from the current Atlas, and cannot be applied
 through navigation.
 
@@ -154,23 +203,28 @@ first write. Stale input fails without authored writes. Concurrent writers use
 an exclusive transaction lock. Plan data grants no authority and cannot select
 another root, an arbitrary file or an executable operation.
 
-Multi-file writes retain original bytes and durable transaction progress. A
-failed or interrupted apply exposes partial state and a guarded recovery
-operation, and the Atlas takes no other apply until that transaction is
-recovered. Recovery restores the original bytes of each file of the change
-that holds its original or its proposed bytes, whoever wrote them, and
-refuses to overwrite any other content. Completion and recovered rollback are
-distinct outcomes, and a journal is kept only while its transaction is
-unfinished.
-Cross-file atomicity is not claimed.
+An apply records original bytes and transaction progress before changing
+authored files. An interruption can occur before the first write or after
+any write. An unfinished transaction blocks further applies until recovery.
+Recovery restores each affected file holding its original or proposed bytes
+and refuses to overwrite other content. The recovery that performs the
+rollback reports `baselineRestored`. Restoring the affected files need not
+restore the whole Atlas if other files changed. Cross-file atomicity is not
+claimed.
 
 Drafts retain their original baseline and survive process restart. A draft's
 revision identifies its complete saved content. Applying or deleting a draft
-requires the caller's exact revision. A completed apply removes its draft
-and its recovery journal, and says so when it could not remove the draft; an apply with nothing to write keeps its draft;
-an interrupted one keeps its draft, which can be applied again once recovery
-has rolled the change back and restored the Atlas it was prepared against. Drafts and recovery
-journals use private
+requires the caller's exact revision. An apply with nothing to write and
+an interrupted apply both keep the draft. Retry an interrupted change only
+after recovery and a check that its original baseline still holds.
+
+A completed apply attempts to remove its draft, then its journal. The
+result says whether the draft was removed or kept. A journal can remain
+even when the draft was removed. Rollback also attempts
+to remove its journal. A retained journal marked `complete` or `rolled-back`
+does not block another apply. Recovery refuses to undo a completed apply.
+
+Drafts and recovery journals use private
 user storage, keyed by the canonical Atlas root and bound to it by ownership
 metadata. A trusted launch may choose another state directory. Authored
 content and tool requests cannot change that location. Preparing, reviewing,
@@ -195,11 +249,22 @@ beside it where it stands: its Tree's outline around it, the Facets attached
 to it, what it refers to in other Trees and what refers to it. A reader can
 open what that outline names without leaving the page, go to any page a text
 names, reach any Point through the Outline of the whole Atlas, read Help on
-the Atlas's words, and, with the script, search. A source whose stamp no longer matches is marked. Keyboard,
-narrow-screen and direct-link access are supported. The local service also
-presents each draft for reading, with what differs marked and, when the
-candidate validates, the complete candidate readable; it offers no way to
-apply one.
+the Atlas's words, and, with the script, search. The Portal shows a source's
+revision and locator as distinct fields when supplied and marks a stamp
+that no longer matches.
+Keyboard, narrow-screen and direct-link access are supported.
+
+The local service presents each draft for reading, with what differs marked
+and, when the candidate validates, the complete candidate readable. It
+offers no way to apply one. When a draft pairs two citations at the same URI
+and their revisions differ, the Portal shows the earlier citation under
+*Before*, even when the stamp also changes. A change of role identifies
+the earlier role or its absence. At a repeated URI, unchanged
+citations take precedence, then changes of stamp alone. A shared revision or
+locator can identify a pair if each singles out the other. The URI alone
+can pair the last two citations, one on each side. Where the pairing is
+ambiguous, the Portal shows additions and removals. Reordering the list
+alone cannot change which earlier citation appears under *Before*.
 
 The CLI and the MCP server expose the reading and changing operations the
 guide names, under the same names. The MCP server keeps one captured view per

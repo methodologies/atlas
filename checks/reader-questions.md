@@ -12,12 +12,20 @@ that limit the answer.
 
 ## Verification
 
-Run each question through search and confirm that an expected Point is among
-the first five results; a Point that cannot be found fails the question whatever it
-says. Then give the questions the change could affect to readers who did not
-write it and who have only the Atlas, through the Portal or the reading
-operations. Each reader answers from the Atlas alone and names the Points
-used. Compare the answers with the expected Points and with the sources.
+Write the question in a reader's words before searching. Keep the expected
+Points and decisive conditions out of the reader's brief. For a draft,
+open a reading session on a copy of the proposed records. Confirm its
+identity matches `draft.candidate` from `review`. Refreshing the live
+Atlas still reads the existing records. Search the proposed Atlas for
+each question and confirm an expected Point is among the first five
+results.
+
+Give the affected questions to readers who did not write the change. Give
+them only the Atlas through the Portal or the reading operations. Ask them
+to explain what follows, why and where the conclusion stops, naming the
+Points they used. Where a condition changes the answer, try a second case
+that changes just that condition. Check the answers against the expected
+Points and the sources. Score finding the Point separately from using it.
 Record every question a reader could not answer, answered wrongly, or answered
 without a condition that limits it, and what was changed in response. Add a
 question to the list when a reader asks one the list lacks.
@@ -27,7 +35,8 @@ question to the list when a reader asks one the list lacks.
 Report `fail` when an expected Point is not found, or a reader's answer is
 wrong, incomplete in a way that would change what they do, or drawn from
 outside the Atlas. Report `unable` when there is no list of questions or no
-reader other than the author.
+reader other than the author, or when the proposed records cannot be
+identified.
 
 ## Exceptions
 

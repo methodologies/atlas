@@ -1,21 +1,19 @@
 ---
-{"id":"product-purpose","sources":[{"uri":"sources/brief.md","title":"Fictional product brief","role":"background","sha256":"29d66f96b04b298fafe587351b1dd6bb538a54aab60d778ec2872f615c38780c"}],"uncertainty":"The account describes intended behavior from a fictional brief. Nothing here shows that an app implements it or that writers understand its wording."}
+{"id":"product-purpose","sources":[{"uri":"sources/brief.md","title":"Fictional product brief","role":"evidence","sha256":"389cbeb5b4242ba74879c49cc0735511e8e5cf862567c12f31ae08e6232a08dc"}],"uncertainty":"The account describes intended behavior from a fictional brief. Nothing here shows that an app implements it or that writers understand its wording."}
 ---
-# Writers can keep working on notes when the connection drops
+# Writers need to keep working when the connection drops
 
-A field researcher often writes where there is no network. The product's
-promise to them is continuity on the device they hold: they can write and
-revise without a connection, they can see whether a note is saved, and a saved
-note is there when they reopen the app.
+The [fictional brief](../../../sources/brief.md) calls for a field
+researcher to be able to write and revise a note without a connection.
+Writers need to know when an edit is safe to leave on this device and
+when the server has accepted it.
 
-That promise stops at the device. [Offline work stays on the current
-device](offline.md) says what a writer can rely on while offline and where the
-evidence for it ends. [The wording decision](promise.md) keeps a local save
-apart from delivery, so the interface never suggests that a server or another
-device already has the note. Product owns these expectations; [Storage and
-delivery](../../architecture/points/purpose.md) explains the technical
-conditions they depend on.
+The brief promises [offline access after a normal close](offline.md).
+One trial supports that limited expectation. Recovery after a forced exit
+remains open. The [chosen wording](promise.md) distinguishes a completed
+local save from server acceptance. Neither tells the writer that another
+device has downloaded this revision.
 
-The account interprets a [fictional brief](../../../sources/brief.md). It
-describes an intended product, one demonstration of a normal restart, and the
-questions about failure that remain open.
+[Storage and delivery](../../architecture/points/purpose.md) explains
+what the trial tested and what a server receipt would establish. The
+brief and trial leave the implementation of the delivery rule unverified.

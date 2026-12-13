@@ -16,9 +16,13 @@ A reader who did not write the change reads each affected account from its
 top claim to its last Point, in outline order, and reports every
 contradiction, every statement repeated with a difference, every claim above
 that says more than the claims beneath it, and every term used in two senses,
-naming the Points involved. Each finding is checked against the files and
-fixed in the Point that owns the statement. The record names the accounts
-read and the findings left open.
+naming the Points involved. Read the titles as an outline, then check the
+argument in full. Follow a consequential finding up to the Base and across
+each Facet that uses it. Check what someone starting at the host can safely
+conclude before opening the Facet.
+
+Check each finding against the files and correct the owning statement.
+Record the accounts read and the findings left open.
 
 ## Failure
 

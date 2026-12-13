@@ -8,16 +8,22 @@
 Within the declared review scope, the change places each claim in the account
 the Style says owns it, and explains it to the depth the Style sets. Higher
 Points say what their developments establish together. Facets state what
-another account changes about their host. The reasoning, conditions, examples
-and uncertainty the Style's depth calls for are present, in the Atlas's own
-words; the source's wording and outline need not be kept.
+another account changes about their host. The Atlas gives the reasons for
+its claims in its own words, along with the conditions, examples and
+uncertainty the Style calls for. The source's wording and outline need not
+be kept.
 
 ## Verification
 
 Name the scope and read the Atlas's `style.md` in full. Read the complete
 affected explanations and the permitted sources they rest on. For each
 affected Point record which account the Style assigns it to and whether its
-depth matches. For a substantial creation or rebuild, rehearse one realistic
+depth matches. Read a Point from a direct link, with no parent open.
+Verify that a reader can tell what holds, the decisive reason and the
+limit. Where the Style leaves the full argument to a source, verify the
+reader can find it at the cited location.
+
+For a substantial creation or rebuild, rehearse one realistic
 update: find the owning explanation, the Points above it and the Facets that
 bear on it, and confirm that a changed finding can be brought in without
 losing its limits. For a proposed restructure, name the reading or upkeep

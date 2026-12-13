@@ -37,6 +37,49 @@ function change(requests, reason = 'A reviewed change.') {
   return prepareChange(before, { reason, changes: requests.map(([file, content]) => ({ path: file, content: typeof content === 'function' ? content(files().get(file)) : content })) });
 }
 
+test('review follows changed title destinations even when the displayed labels stay the same', () => {
+  const facet = 'trees/product/facets/scope.md';
+  const linked = (destination, format = label => `# ${label}`) => {
+    const records = files();
+    for (const [file, title] of [[detail, 'Qualified runtime'], [facet, 'Scope limits the promise']]) {
+      records.set(file, records.get(file).replace(`# ${title}`, format(`[${title}](${destination})`)));
+    }
+    return view(records);
+  };
+  const from = '../../system/points/base.md', to = '../../product/points/base.md';
+  const earlier = linked(from), later = linked(to, title => `${title}\n===`);
+  assert.deepEqual([earlier.status, later.status], ['ready', 'ready']);
+  const review = reviewImpact(earlier, later);
+  assert.deepEqual(review.linkDiagnostics, []);
+  assert.deepEqual(review.changedPoints.map(entry => [entry.id, entry.changes]), [['detail', ['title']]]);
+  assert.deepEqual(review.changedFacets.map(entry => entry.id), ['product/scope']);
+  for (const entry of [review.changedPoints[0], review.changedFacets[0]]) {
+    assert.equal(entry.before.title, entry.after.title);
+    assert.deepEqual(entry.titleLinks, { before: [from], after: [to] });
+  }
+  assert.ok(review.review.after.points.some(item => item.record.id === 'runtime'));
+  assert.ok(review.review.after.facets.some(item => item.record.id === 'users'));
+  assert.ok(review.mentions.after.find(item => item.target.point === 'detail').citers.some(item => item.record.id === 'summary'));
+  assert.deepEqual(reviewImpact(earlier, view()).changedPoints[0].titleLinks, { before: [from], after: [] });
+  assert.deepEqual(reviewImpact(view(), later).changedFacets[0].titleLinks, { before: [], after: [to] });
+  assert.deepEqual(reviewImpact(earlier, linked(from, title => `${title}\n===`)).changedPoints, []);
+});
+
+test('an unsupported title link leaves the whole draft available to review', () => {
+  const earlier = view();
+  for (const length of [16384, 16385]) {
+    const records = files();
+    const href = 'x'.repeat(length);
+    records.set(detail, records.get(detail).replace('Qualified runtime', `[Qualified runtime](${href})`));
+    const later = view(records);
+    assert.equal(later.status, 'ready');
+    const review = reviewImpact(earlier, later);
+    assert.equal(review.status, 'ready');
+    assert.deepEqual(review.changedPoints[0].titleLinks, { before: [], after: [href] });
+    assert.deepEqual(review.linkDiagnostics.map(item => item.code), [length === 16384 ? 'REFERENCE_MISSING' : 'REFERENCE_UNSUPPORTED']);
+  }
+});
+
 test('a changed title is named apart from a changed explanation', () => {
   const titled = (title, body) => [[detail, markdown({ id: 'detail', type: 'decision', status: 'proposed', sources: [source] }, title, body)]];
   const was = 'The installation passed on macOS; other systems remain untested.';

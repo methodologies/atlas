@@ -1,19 +1,19 @@
 ---
-{"id":"sync-policy","type":"decision","status":"selected","sources":[{"uri":"sources/brief.md#save-and-delivery-states","title":"Fictional product brief","role":"evidence","sha256":"e2994693c925d2678929c7750c8abbf87fb038f30ba74335ebc6940a2c209ff3"},{"uri":"sources/brief.md#what-remains-to-be-established","title":"Fictional product brief","role":"evidence","sha256":"f86c3a8d843ff27ee1d7031ff64d567ea545d97cbfffee8899ec7a8255dc9ab3"}],"uncertainty":"Conflict handling, safe retries and receipt validation have no implementation evidence."}
+{"id":"sync-policy","type":"decision","status":"selected","sources":[{"uri":"sources/brief.md#save-and-delivery-states","title":"Fictional product brief","role":"evidence","sha256":"1b544f420724bf5d8869236267c1450135fa0f183b780ba77ba81330c5439e9e"},{"uri":"sources/brief.md#what-remains-to-be-established","title":"Fictional product brief","role":"evidence","sha256":"f86c3a8d843ff27ee1d7031ff64d567ea545d97cbfffee8899ec7a8255dc9ab3"}],"uncertainty":"Conflict handling, safe retries and receipt validation have no implementation evidence."}
 ---
-# Delivery is reported only after the server acknowledges the same revision
+# A receipt confirms server acceptance of one revision
 
-A change stays pending until the server acknowledges that exact revision.
-After the connection returns, the app retries every change that has no
-receipt. The brief [selects this rule](../../../sources/brief.md#save-and-delivery-states).
+The [selected rule](../../../sources/brief.md#save-and-delivery-states)
+calls for retrying pending changes on reconnection. Failed deliveries
+must stay visible. The brief leaves open when a failed change gets
+another attempt.
 
-A receipt establishes one thing: the server accepted that revision. It does
-not establish that another device has downloaded it.
+Only a receipt for the same revision supports **Sent for sync**. Retrying
+a change tells us nothing about whether the server accepted it. Even a
+matching receipt leaves open whether another device has fetched it.
 
-The rule keeps local progress apart from network progress. A writer goes on
-editing while delivery waits, and the interface has one exact condition for
-changing a note's state. Product reads the rule in [the delivery wording
-depends on the receipt rule](../../product/facets/delivery.md). [The restart
-trial](local.md) does not test it. Safe retries, conflicting revisions and
-receipt validation are [still to be
-established](../../../sources/brief.md#what-remains-to-be-established).
+The [restart trial](local.md) stayed offline throughout. It could not
+exercise this delivery rule. The brief leaves
+[receipt validation and conflict handling](../../../sources/brief.md#what-remains-to-be-established)
+unverified. Product explains [what writers may be
+told](../../product/facets/delivery.md) as each state changes.

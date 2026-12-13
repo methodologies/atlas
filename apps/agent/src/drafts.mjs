@@ -76,12 +76,14 @@ function summarized(review, { limit = 100, offset = 0 }) {
     const point = entry => {
       const where = side(entry), record = entry[where];
       const moved = entry.before && entry.after && above(entry.before) && JSON.stringify(above(entry.before)) !== JSON.stringify(above(entry.after));
-      return { id: entry.id, tree: record.tree, changes: entry.changes, above: above(record), ...(moved ? { aboveBefore: above(entry.before) } : {}),
+      return { id: entry.id, tree: record.tree, changes: entry.changes, ...pick(entry, ['titleLinks']), above: above(record), ...(moved ? { aboveBefore: above(entry.before) } : {}),
         facets: bearing(where, entry.id), mentionedBy: mentioning(where, { point: entry.id }) };
     };
     const facet = entry => {
       const where = side(entry), record = entry[where];
-      return { id: entry.id, changes: differing(entry.before, entry.after), on: record.on, targets: record.targets, mentionedBy: mentioning(where, { facet: record.id, tree: record.tree }) };
+      const changes = differing(entry.before, entry.after);
+      if (entry.titleLinks && !changes.includes('title')) changes.push('title');
+      return { id: entry.id, changes, ...pick(entry, ['titleLinks']), on: record.on, targets: record.targets, mentionedBy: mentioning(where, { facet: record.id, tree: record.tree }) };
     };
     const kinds = list => {
       const counted = { added: 0, changed: 0, removed: 0 };

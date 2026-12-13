@@ -90,6 +90,8 @@ test('an export holds the chosen accounts and nothing of the others', async t =>
   assert.doesNotMatch(fog, /Refers to|Referred to by/, 'what lies outside the selection is not in the map');
   const facet = await fs.readFile(path.join(out, '_/facet/service/fog-radar/index.html'), 'utf8');
   assert.match(facet, /Service · Facet, seen from a Tree not in this publication/);
+  const gale = await fs.readFile(path.join(out, '_/facet/service/gale/index.html'), 'utf8');
+  assert.ok(gale.includes('<span>Harbour notice</span><span class="loc"> · revision 12</span><span class="file">sources/notice.md</span>'));
   assert.doesNotMatch(facet, /<h2 class="cap">In /, 'the claims it draws on are outside the selection, and are not named');
   assert.deepEqual(JSON.parse(await fs.readFile(path.join(out, '_/search.json'), 'utf8')).records.filter(item => !item.on).map(item => item.id), pages.filter(id => id.startsWith('service-')).sort((left, right) => ['service-base', 'service-timetable', 'service-fog', 'service-refund', 'service-claim', 'service-crew', 'service-count'].indexOf(left) - ['service-base', 'service-timetable', 'service-fog', 'service-refund', 'service-claim', 'service-crew', 'service-count'].indexOf(right)));
 });
@@ -100,7 +102,8 @@ test('with a source base, local sources and links to local files lead there; how
   const result = await exportPortal(root, out, { all: true, sourceBase: 'https://example.org/repo/tree/main/atlas' });
   assert.equal(result.sourceBase, 'https://example.org/repo/tree/main/atlas/', 'the base names a folder');
   const base = await fs.readFile(path.join(out, 'service-base/index.html'), 'utf8');
-  assert.match(base, /<li><a class="out" href="https:\/\/example\.org\/repo\/tree\/main\/atlas\/sources\/log\.md" target="_blank" rel="noopener noreferrer">Crossing log<\/a><span class="loc"> · Week 45<\/span><span class="file">sources\/log\.md<\/span><\/li>/);
+  assert.match(base, /<li><a class="out" href="https:\/\/example\.org\/repo\/tree\/main\/atlas\/sources\/log\.md" target="_blank" rel="noopener noreferrer">Crossing log<\/a><span class="loc"> · locator Week 45<\/span><span class="file">sources\/log\.md<\/span><\/li>/);
+  assert.ok(base.includes('>Harbour rules</a><span class="loc"> · revision 2026-10</span>'));
   assert.match(base, /<summary>6 sources<span class="red"> · 1 changed since this was checked · 1 missing<\/span><span class="blue"> · 1 not checked here<\/span><\/summary>/);
   // A stamped source outside the grants stays visible as a limit, in blue, and is not taken for one that was checked.
   assert.match(base, /outside\/policy\.md<\/span><span class="blue flag"><span aria-hidden="true">○ <\/span>not checked here<\/span><\/li>/);

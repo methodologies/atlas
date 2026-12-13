@@ -1,95 +1,60 @@
 # Atlas Styles
 
-A Style is an Atlas's own statement of how it is written: which accounts it
-keeps and what each owns, how much of the argument it carries apart from its
-sources, and the conventions its authors follow. Several policies can produce
-valid accounts of the same material. Keeping one, in the Atlas, gives every
-later author the same basis for placing a claim and for deciding how much to
-explain.
-
-The [core specification](../spec/SPEC.md#style-and-checks) defines what
-every Atlas respects, and [Working with Atlas](../spec/OPERATING.md)
-teaches the craft every account shares: titles that state claims, Points that
-read alone, one owner for each statement. A Style holds only what differs from
-one Atlas to the next.
+A Style tells the next author where a finding belongs and how much to
+explain there. Each Atlas keeps one complete definition in `style.md`.
+The [specification](../spec/SPEC.md#style-and-checks) sets the
+rules every Style respects. [Working with Atlas](../spec/OPERATING.md)
+covers the craft they share.
 
 ## The catalogue
 
-The six curated Styles make two independent choices. **Accounts** decides
-which Tree owns an explanation. **Depth** decides how much of the argument the
-Atlas carries.
+Choose the starting point that fits the work a reader comes to do.
 
-| Accounts | The Atlas carries the main arguments | Extended arguments stay in sources |
+| Style | What the reader needs | Where to begin writing |
 | --- | --- | --- |
-| Distinct perspectives on the whole project | [Explanatory perspectives](explanatory-perspectives.md) | [Concise perspectives](concise-perspectives.md) |
-| One Tree for each durable subject | [Explanatory subjects](explanatory-subjects.md) | [Concise subjects](concise-subjects.md) |
-| A central argument with supporting accounts | [Explanatory synthesis](explanatory-synthesis.md) | [Concise synthesis](concise-synthesis.md) |
+| [Field guide](field-guide.md) | Understand what the project has established and how the findings fit together. | State the conclusion people keep coming back to. Develop the evidence, choices and limits beneath it. |
+| [Technical reference](technical-reference.md) | Use a particular rule, perform an operation or interpret a result. | Put the governing condition and the next action where the reader looks up that operation. |
 
-Each entry is a complete definition in two short sections. All six can explain
-facts, decisions, observations and open questions. They differ in where that
-understanding lives and how far it is developed.
+The [same material in both Styles](../examples/styles.md) shows how
+one receipt rule supports two different entries into a project.
 
 ## Accounts
 
-**Perspectives** divide the project by the questions an account answers. In a
-coding project, Product can say what an experience is for, Architecture how it
-is built, and Reliability what failures and evidence establish. The same
-capability matters to all three, and each owns different claims about it.
+A Field guide can start as one Tree. When a subject develops a conclusion
+that readers use and maintain independently, give it its own Tree.
+If several findings settle one decision, give that conclusion a home too.
 
-**Subjects** keep everything about one durable subject together. An Offline
-work Tree can explain the intended experience, the storage choices, the
-failure conditions and the evidence in one account. In knowledge work, an
-evaluation of several proposals could use economic, environmental and
-operational perspectives, or one Tree for each proposal.
-
-**Synthesis** gives one central Tree the project's integrated argument and
-lets supporting Trees each make a complete argument of their own. Choose it
-when the project needs one place that says what everything amounts to: a
-central assessment could combine mechanisms, reliability evidence and
-operating requirements to say whether a limited pilot is warranted, while the
-reliability account still owns what its tests establish.
-
-In every family a claim is explained in full by one account, and ownership
-follows an account's scope and explanations. Tree titles and the boundaries of
-source files do not decide placement.
+A Technical reference groups the decisions readers make together.
+A rule, a procedure that depends on it and the evidence from a particular
+run can each need a separate address. Repeat a condition at the point of
+use when leaving it out could change the reader's action.
 
 ## Depth
 
-**Explanatory** Styles develop the main arguments in the Atlas: reasons,
-alternatives that mattered, examples, qualifications and consequences. A
-reader can understand an argument before opening a source. Keeping that
-argument true costs a reading whenever the material changes.
-
-**Concise** Styles keep each claim, its essential reason and its
-qualifications, and send the reader to a named place in a source for the
-extended argument. Reading sources is part of understanding in depth.
-
-Depth sets no word count and no Tree size. Exact requirements, procedures,
-code and raw evidence keep their source authority under every Style. The
-[worked comparison](../examples/styles.md) applies all six to the same
-material and to a later finding.
+In a Field guide, readers can follow the explanation without reassembling
+it from the original conversations and files. In a Technical reference,
+readers can open one Point directly and recognize what to do and when
+to stop. Both can be short. Both keep consequential qualifications in
+view and cite the authoritative material.
 
 ## Adopt one
 
-Choose the accounts that need to develop together, then decide what a reader
-should understand before returning to sources. Read the resulting definition
-against a few questions a real reader would ask and against material you
-expect to arrive. `atlas init` records the chosen definition as the Atlas's
-`style.md`.
+Read the complete definitions with `atlas styles show field-guide` and
+`atlas styles show technical-reference`. At initialization, pass
+`--style field-guide`, `--style technical-reference` or the path of a
+complete Style you have written. Inspect the proposed definition with
+the manifest before authorizing the draft.
 
-From then on that file is the Atlas's own. Add a section for the project's
-conventions as they settle: its vocabulary, how it marks a statement no source
-states, how long a Point may grow. Catalogue updates never change it. Revising
-or replacing it is the owner's decision and a change of its own, made with the
-existing accounts in view. A project can also write a complete definition of
-its own from the start.
+The local copy belongs to that Atlas. Adapt its vocabulary, account
+boundaries and evidence conventions to the project. Catalogue edits
+leave local copies alone. Review the effect on existing accounts before
+the owner changes a valid Style in a separate draft.
 
 ## Curating further Styles
 
-A Style earns a place here when it describes a coherent, repeatable way of
-writing an Atlas that the existing entries do not. Its difference should show
-in decisions an author makes about placement or depth, and a worked account
-with a realistic update should make that difference inspectable. The two
-choices above explain the six entries; they do not exhaust what a Style can
-settle. Coherent definitions and worked examples do not by themselves
-establish that readers are better served.
+A new Style earns a place when the same material would lead an author
+to make a different recurring choice about ownership, depth or the
+way a reader uses a Point. Show that choice in a worked account and
+follow a later finding through it. Local terms and subject names
+belong in the project's own copy. A worked example demonstrates the
+choice. A claim about reader benefit needs observations of readers.

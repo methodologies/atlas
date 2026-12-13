@@ -32,7 +32,7 @@ async function fixture(t) {
 }
 
 function initialize(root) {
-  const prepared = run(root, ['init', '--id', 'example', '--title', 'Example', '--style', 'concise-subjects']);
+  const prepared = run(root, ['init', '--id', 'example', '--title', 'Example', '--style', 'field-guide']);
   assert.equal(prepared.code, 0, prepared.stderr);
   assert.equal(prepared.result.plan.status, 'ready');
   const applied = run(root, ['apply', prepared.result.id, '--revision', prepared.result.revision]);
@@ -157,9 +157,9 @@ test('outline gives every Tree, or one, with its scope and one line for each Poi
   const product = run(example, ['outline', 'product']).result;
   assert.equal(product.tree, 'product');
   assert.deepEqual(product.trees, [{ id: 'product', title: 'Product experience', scope: 'What note writers can rely on, including the limits of the offline promise.', outline: [
-    'product-purpose: Writers can keep working on notes when the connection drops',
-    '  offline-work: Offline work stays on the current device',
-    '    delivery-promise: A note is “Saved on this device” until a server receipt makes it “Sent for sync” [decision: selected]',
+    'product-purpose: Writers need to keep working when the connection drops',
+    '  offline-work: A saved note should reopen offline after a normal close',
+    '    delivery-promise: “Sent for sync” requires a receipt for the same revision [decision: selected]',
   ] }]);
   assert.deepEqual(product.trees[0], all.result.trees[0], 'one Tree reads as it does among all');
   const missing = run(example, ['outline', 'nowhere']);
@@ -183,7 +183,7 @@ test('every operation the guide names is a CLI command and an MCP tool atlas_<na
   // What else the guide names in backticks, by kind. A word that is none of these is taken for an operation, so a new
   // one fails here until it is an operation of both adapters or is placed in one of these lists.
   const other = {
-    fields: ['baseline', 'children', 'id', 'locator', 'next', 'on', 'revision', 'role', 'sha256', 'sources', 'status', 'targets', 'title', 'type', 'uncertainty', 'uri', 'via'],
+    fields: ['baseline', 'bounds', 'changes', 'children', 'id', 'ignored', 'limits', 'locator', 'next', 'on', 'orientation', 'revision', 'role', 'sha256', 'sources', 'status', 'targets', 'title', 'type', 'uncertainty', 'uri', 'via'],
     values: ['decision', 'observation', 'denied', 'pass', 'fail', 'unable'],
     roles: ['evidence', 'background', 'example', 'implementation', 'history'],
     modes: ['discover', 'read'],
@@ -222,10 +222,12 @@ test('guide and styles print the shipped documents, with or without a root', asy
   assert.deepEqual(listed.result.styles, listStyles());
   assert.deepEqual(run(root, ['styles']).result, listed.result);
   for (const { id } of listStyles()) assert.equal(run(root, ['styles', 'show', id], { raw: true }).stdout, getStyle(id).content);
-  const unknown = run(root, ['styles', 'show', 'invented'], { raw: true });
-  assert.equal(unknown.code, 2);
-  assert.match(unknown.error.error.message, /concise-subjects/);
-  assert.equal(run(root, ['styles', 'concise-subjects'], { raw: true }).code, 2);
+  for (const id of ['invented', 'concise-subjects']) {
+    const unknown = run(root, ['styles', 'show', id], { raw: true });
+    assert.equal(unknown.code, 2);
+    assert.equal(unknown.error.error.message, `Unknown curated Style: ${id}. Curated Styles: field-guide, technical-reference.`);
+  }
+  assert.equal(run(root, ['styles', 'field-guide'], { raw: true }).code, 2);
   assert.equal(run(root, ['guide', 'operating'], { raw: true }).code, 2);
   // The documents the guide names, each as shipped.
   for (const [name, title] of [['spec', /^# /], ['format', /^# /], ['operations', /^# /], ['project', /^# /]]) {
@@ -252,14 +254,16 @@ test('initialization takes the Style the caller chose and creates only a draft u
   assert.equal(before.code, 1);
   assert.equal(before.result.status, 'invalid');
   assert.ok(before.result.diagnostics.some((item) => item.code === 'FILE_MISSING'));
-  for (const args of [['init'], ['init', '--id', 'example', '--title', 'Example'], ['init', '--id', 'example', '--title', 'Example', '--style', path.join(directory, 'absent.md')], ['init', '--id', 'Not An ID', '--title', 'Example', '--style', 'concise-subjects']]) {
+  const init = ['init', '--id', 'example', '--title', 'Example'];
+  for (const args of [['init'], init, [...init, '--style', path.join(directory, 'absent.md')], [...init, '--style', 'unknown-style'],
+    [...init, '--style', 'concise-subjects'], ['init', '--id', 'Not An ID', '--title', 'Example', '--style', 'field-guide']]) {
     const refused = run(root, args);
     assert.equal(refused.code, 2, args.join(' '));
     assert.equal(refused.error.error.code, 'CLI_INVALID_ARGUMENT');
   }
-  assert.match(run(root, ['init']).error.error.message, /--style STYLE.*explanatory-perspectives/);
+  assert.match(run(root, init).error.error.message, /--style STYLE.*field-guide, technical-reference/);
   assert.equal(run(root, ['state']).result.state.exists, false);
-  const prepared = run(root, ['init', '--id', 'example', '--title', 'Example', '--style', 'explanatory-subjects']);
+  const prepared = run(root, [...init, '--style', 'technical-reference']);
   assert.equal(prepared.code, 0, prepared.stderr);
   assert.deepEqual(await fs.readdir(root), []);
   assert.equal(run(root, ['state']).result.state.exists, true);
@@ -271,7 +275,8 @@ test('initialization takes the Style the caller chose and creates only a draft u
   assert.deepEqual(draft.bounds, { changes: { available: 2, returned: 2, offset: 0, nextOffset: null }, validation: { available: 0, returned: 0, offset: 0 } });
   const shown = run(root, ['drafts', 'show', draft.id, '--full']);
   assert.equal(shown.result.revision, draft.revision);
-  assert.equal(shown.result.plan.changes.find(change => change.path === 'style.md').after, getStyle('explanatory-subjects').content);
+  const selected = getStyle('technical-reference');
+  assert.equal(shown.result.plan.changes.find(change => change.path === 'style.md').after, selected.content);
   const listed = run(root, ['drafts']);
   assert.deepEqual(Object.keys(listed.result), ['format', 'drafts', 'unreadable']);
   assert.equal(listed.result.drafts[0].id, draft.id);
@@ -283,13 +288,13 @@ test('initialization takes the Style the caller chose and creates only a draft u
   assert.equal(validation.code, 0);
   assert.equal(validation.result.status, 'ready');
   assert.deepEqual(JSON.parse(await fs.readFile(path.join(root, 'atlas.json'), 'utf8')), { format: 'atlas/1.2', id: 'example', title: 'Example', trees: [] });
-  assert.equal(run(root, ['inspect', 'style']).result.record.title, getStyle('explanatory-subjects').title);
+  assert.deepEqual(run(root, ['inspect', 'style']).result.record, { title: selected.title, body: selected.body, path: 'style.md' });
   // A completed apply removes its journal, so nothing is left to list or to recover.
   assert.deepEqual(run(root, ['recover']).result, { format: 'atlas.transactions/1', transactions: [], unreadable: [] });
   const finished = run(root, ['recover', applied.result.transaction]);
   assert.equal(finished.code, 1);
   assert.deepEqual(finished.error.error, { code: 'NOT_FOUND', message: 'Saved state does not exist.' });
-  const again = run(root, ['init', '--id', 'example', '--title', 'Example', '--style', 'concise-subjects']);
+  const again = run(root, [...init, '--style', 'field-guide']);
   assert.equal(again.code, 1);
   assert.equal(again.error.error.code, 'ALREADY_EXISTS');
 });
@@ -300,11 +305,11 @@ test('initialization adopts a complete custom Style from a file and keeps an inc
   await fs.writeFile(custom, content);
   const prepared = run(root, ['init', '--id', 'house', '--title', 'House', '--style', custom]);
   assert.equal(prepared.code, 0, prepared.stderr);
+  await fs.writeFile(custom, 'A Style without a title.\n');
   assert.equal(run(root, ['apply', prepared.result.id, '--revision', prepared.result.revision]).result.status, 'complete');
   assert.equal(await fs.readFile(path.join(root, 'style.md'), 'utf8'), content);
   const other = path.join(directory, 'other');
   await fs.mkdir(other);
-  await fs.writeFile(custom, 'A Style without a title.\n');
   const incomplete = run(other, ['init', '--id', 'other', '--title', 'Other', '--style', custom]);
   assert.equal(incomplete.code, 1);
   assert.equal(incomplete.result.plan.status, 'invalid');
@@ -418,7 +423,7 @@ test('a state location the Library refuses is refused by every command that keep
     [under(path.join(root, 'state')), { code: 'UNSAFE_STATE', message: 'Private state must be outside the Atlas.' }]];
   for (const [launch, refusal] of homes) {
     for (const args of [['stale'], ['read-source', 'trees/product/tree.json'], ['stamp', '--all'], ['validate', '--from', '.atlas-candidate'], ['state'], ['drafts'], ['recover'], ['config'],
-      ['init', '--id', 'other', '--title', 'Other', '--style', 'concise-subjects'], ['candidate'], ['export', path.join(directory, 'site'), '--all']]) {
+      ['init', '--id', 'other', '--title', 'Other', '--style', 'field-guide'], ['candidate'], ['export', path.join(directory, 'site'), '--all']]) {
       const refused = launch(['--root', root, ...args]);
       assert.deepEqual([refused.code, refused.result, refused.error?.error], [1, null, refusal], `${refusal.message} ${args.join(' ')}`);
     }
@@ -479,7 +484,7 @@ test('mcp command emits protocol output without a CLI banner', async (t) => {
 
 test('CLI application and discard require the exact saved revision from review', async t => {
   const { root } = await fixture(t);
-  const prepared = run(root, ['init', '--id', 'reviewed', '--title', 'Reviewed Atlas', '--style', 'concise-synthesis']).result;
+  const prepared = run(root, ['init', '--id', 'reviewed', '--title', 'Reviewed Atlas', '--style', 'field-guide']).result;
   assert.equal(run(root, ['apply', prepared.id]).code, 2);
   const stale = run(root, ['apply', prepared.id, '--revision', '0'.repeat(64)]);
   assert.equal(stale.code, 3);
@@ -490,7 +495,7 @@ test('CLI application and discard require the exact saved revision from review',
   assert.equal(reviewed.code, 0, reviewed.stderr);
   assert.deepEqual([reviewed.result.status, reviewed.result.draft.revision], ['ready', prepared.revision]);
   assert.deepEqual(reviewed.result.effects.changedManifest, { title: { before: null, after: 'Reviewed Atlas' }, id: { before: null, after: 'reviewed' }, added: [], removed: [] });
-  assert.deepEqual(reviewed.result.effects.changedStyle, { before: null, after: { title: getStyle('concise-synthesis').title, path: 'style.md' } });
+  assert.deepEqual(reviewed.result.effects.changedStyle, { before: null, after: { title: 'Field guide', path: 'style.md' } });
   assert.equal(reviewed.result.effects.limits.at(-1), 'There is no Atlas before this draft, so every record in it is new.');
   const applied = run(root, ['apply', prepared.id, '--revision', prepared.revision]);
   assert.deepEqual([applied.code, applied.result.status, applied.result.draft], [0, 'complete', 'removed']);
@@ -528,7 +533,7 @@ test('an unfinished apply holds every apply until recover rolls it back, and the
   await fs.rm(path.join(state, 'transactions/torn.json'));
   const applied = run(root, ['apply', draft.id, '--revision', draft.revision]);
   assert.deepEqual([applied.code, applied.result.status], [0, 'complete']);
-  // A journal is kept only while its transaction is unfinished: the rolled-back one went with its recovery.
+  // Both the rollback and the completed retry cleaned up their journals.
   assert.deepEqual(run(root, ['recover']).result, { format: 'atlas.transactions/1', transactions: [], unreadable: [] });
   const gone = run(root, ['recover', 'left-over']);
   assert.deepEqual([gone.code, gone.error.error], [1, { code: 'NOT_FOUND', message: 'Saved state does not exist.' }]);

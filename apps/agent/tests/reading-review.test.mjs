@@ -1,11 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdir, writeFile, readFile, rm, cp } from 'node:fs/promises';
+import { mkdir, writeFile, readFile, rm, cp, truncate } from 'node:fs/promises';
 import path from 'node:path';
 import { createHash } from 'node:crypto';
 import { tempDirectory } from '../../../tests/support/temp.mjs';
 import { createToolSession, TOOLS } from '../src/tools.mjs';
-import { openAtlas } from '../../../library/src/model.mjs';
+import { reviewDraft } from '../src/drafts.mjs';
+import { openAtlas, validateFiles } from '../../../library/src/model.mjs';
 import { prepareChange, saveDraft } from '../../../library/src/authoring.mjs';
 import { resolveState } from '../../../library/src/state.mjs';
 import { getStyle } from '../../../library/src/styles.mjs';
@@ -36,6 +37,35 @@ async function fixture(t, grant = true) {
   const session = createToolSession(root, grant ? { allowedRoots: [parent] } : {});
   return { root, parent, original: files[detailPath], session, baseline: async () => (await session.call('atlas_open', {})).identity };
 }
+
+test('a draft summary preserves a changed title link and every direct citer identified by the scan', async t => {
+  const { root, original } = await fixture(t);
+  const files = new Map((await openAtlas(root)).files.map(file => [file.path, file.content]));
+  const tree = 'trees/service/tree.json', service = JSON.parse(files.get(tree));
+  for (let i = 0; i < 100; ++i) {
+    const id = `reader-${i}`;
+    service.children.push({ point: id });
+    files.set(`trees/service/points/${id}.md`, markdown({ id }, 'Read the limit', 'See [the conditions](recovery.md).'));
+  }
+  files.set(tree, JSON.stringify(service));
+  files.set('trees/evidence/facets/consequence.md', markdown({ id: 'consequence', on: 'observed', via: 'service', targets: ['recovery'] },
+    'What the trial covers', 'See [the conditions](../../service/points/recovery.md).'));
+  const link = href => original.replace('Saved drafts survive an editor crash', `[Saved drafts survive an editor crash](${href})`);
+  files.set(detailPath, link('drafts.md'));
+  const plan = prepareChange(validateFiles(files, { root }), { reason: 'Refer to the scope of the trial.',
+    changes: [{ path: detailPath, content: link('../facets/limits.md') }] });
+  assert.equal(plan.status, 'ready');
+  const result = reviewDraft({ plan });
+  const [changed] = result.effects.points;
+  assert.deepEqual(changed.changes, ['title']);
+  assert.deepEqual(changed.titleLinks, { before: ['drafts.md'], after: ['../facets/limits.md'] });
+  assert.equal(changed.mentionedBy.length, 101);
+  assert.ok(changed.mentionedBy.includes('evidence/consequence'));
+  assert.equal(result.next, null);
+  const full = reviewDraft({ plan }, { full: true });
+  assert.deepEqual(full.effects.mentions.after[0].bounds, { available: 101, returned: 101, exhaustive: true });
+  assert.deepEqual(full.effects.changedPoints[0].titleLinks, changed.titleLinks);
+});
 
 test('agent discovery selectors and continuations preserve the captured view until explicit refresh', async t => {
   const { root, session } = await fixture(t);
@@ -129,8 +159,12 @@ test('agent references and inspection return records, the Style, every Check and
   }
   assert.equal(JSON.parse(text).id, 'purpose');
   const listed = await session.call('atlas_styles', {});
-  assert.deepEqual(listed.styles.map(style => style.id), ['explanatory-perspectives', 'concise-perspectives', 'explanatory-subjects', 'concise-subjects', 'explanatory-synthesis', 'concise-synthesis']);
-  for (const { id } of listed.styles) assert.equal((await session.call('atlas_styles', { id })).style.content, getStyle(id).content);
+  assert.deepEqual(listed, { status: 'ready', styles: [
+    { id: 'field-guide', title: 'Field guide' },
+    { id: 'technical-reference', title: 'Technical reference' },
+  ] });
+  for (const { id } of listed.styles) assert.deepEqual(await session.call('atlas_styles', { id }), { status: 'ready', style: getStyle(id) });
+  for (const id of ['unknown-style', 'explanatory-perspectives']) assert.deepEqual(await session.call('atlas_styles', { id }), { status: 'missing', style: null });
   const inventory = await session.call('atlas_open', { section: 'points', limit: 1 });
   assert.equal(inventory.atlas.points.length, 1);
   assert.equal(inventory.atlas.points[0].body, undefined);
@@ -182,12 +216,47 @@ test('agent validate of a candidate reports its broken links and the sources it 
   assert.deepEqual(checked.linkDiagnostics.map(item => [item.code, item.path]), [['REFERENCE_FRAGMENT', detailPath]]);
   assert.deepEqual(checked.missingSources.map(item => [item.from.id, item.uri, item.code]), [['observed', '../report.md#no-such-heading', 'SOURCE_HEADING_MISSING']]);
   assert.deepEqual([checked.unreadSources, checked.bounds.linkDiagnostics, checked.bounds.missingSources], [0, { available: 1, returned: 1 }, { available: 1, returned: 1 }]);
+  // A valid candidate can still be an invalid change. Its links and sources are checked in either case.
+  const style = path.join(candidate.path, 'style.md');
+  await writeFile(style, (await readFile(style, 'utf8')) + '\nOne more rule.\n');
+  const mixed = await session.call('atlas_validate', { from: '.atlas-candidate' });
+  assert.deepEqual([mixed.status, mixed.diagnostics.map(item => item.code)], ['invalid', ['STYLE_CHANGE_ALONE']]);
+  assert.deepEqual(mixed.linkDiagnostics, checked.linkDiagnostics);
+  assert.deepEqual(mixed.missingSources, checked.missingSources);
   // A session launched with the Atlas root alone cannot read the source outside it, and says so.
   const { session: narrow } = await fixture(t, false);
   const narrowCandidate = await narrow.call('atlas_candidate', {});
   await writeFile(path.join(narrowCandidate.path, 'trees/evidence/points/observed.md'), (await readFile(path.join(narrowCandidate.path, 'trees/evidence/points/observed.md'), 'utf8')).replace('../report.md#result', '../report.md#no-such-heading'));
   const unread = await narrow.call('atlas_validate', { from: '.atlas-candidate' });
   assert.deepEqual([unread.status, unread.missingSources, unread.unreadSources], ['ready', [], 1]);
+  assert.match(unread.limits.at(-1), /SOURCE_DENIED.*--allow-source-root.*trusted/);
+});
+
+test('agent candidate validation suggests a trusted grant only for sources outside the launch grants', async t => {
+  const { root, parent, session } = await fixture(t, false);
+  const candidate = await session.call('atlas_candidate', {});
+  const large = path.join(root, 'large.bin');
+  await writeFile(large, '');
+  await truncate(large, 64 * 1024 * 1024 + 1);
+  const sources = [{ uri: 'large.bin' }, { uri: '.atlas-candidate/style.md', sha256: '0'.repeat(64) }, { uri: 'trees' }];
+  await writeFile(path.join(candidate.path, 'trees/service/points/purpose.md'),
+    markdown({ id: 'purpose', sources }, 'Writers keep their work', 'Check the evidence.'));
+
+  // Only the observation's ../report.md is outside the grants.
+  const mixed = await session.call('atlas_validate', { from: '.atlas-candidate' });
+  assert.deepEqual([mixed.status, mixed.missingSources, mixed.unreadSources], ['ready', [], 4]);
+  const grants = mixed.limits.filter(line => /grant|--allow-source-root/i.test(line));
+  assert.equal(grants.length, 1);
+  assert.match(grants[0], /^1 local source reference .*SOURCE_DENIED.*--allow-source-root.*trusted/);
+
+  const granted = createToolSession(root, { allowedRoots: [parent] });
+  const checked = await granted.call('atlas_validate', { from: '.atlas-candidate' });
+  assert.deepEqual([checked.status, checked.missingSources, checked.unreadSources], ['ready', [], 3]);
+  const limits = checked.limits.join('\n');
+  assert.doesNotMatch(limits, /grant|--allow-source-root/i);
+  assert.match(limits, /READ_LIMIT.*64 MiB/);
+  assert.match(limits, /SOURCE_RESERVED.*private state/);
+  assert.match(limits, /FILE_KIND.*regular file/);
 });
 
 test('agent review reads the bytes of the saved draft, bounded by default and whole on request', async t => {
@@ -269,10 +338,46 @@ test('agent validate of a candidate counts as unread the references past the bou
   assert.ok(checked.limits.includes('1 source reference was not read, being past the 10000 references one stale report reads, so a missing source among them is not listed.'), JSON.stringify(checked.limits));
 });
 
+test('agent separates unread local references from the scan limit and the missing sources page limit', async t => {
+  const { root, session } = await fixture(t, false);
+  const sources = [
+    ...Array.from({ length: 101 }, (_, i) => ({ uri: `missing-${i}.md` })),
+    ...Array.from({ length: 9897 }, (_, i) => ({ uri: `https://example.org/${i}` })),
+    { uri: 'style.md' }, { uri: '../report.md#method' },
+  ];
+  // The existing observation cites ../report.md#result at position 10001.
+  await writeFile(path.join(root, 'trees/service/points/purpose.md'),
+    markdown({ id: 'purpose', sources }, 'Writers keep their work', 'Check the evidence.'));
+  await session.call('atlas_candidate', {});
+  const checked = await session.call('atlas_validate', { from: '.atlas-candidate' });
+  assert.deepEqual([checked.status, checked.missingSources.length, checked.bounds.missingSources, checked.unreadSources],
+    ['ready', 100, { available: 101, returned: 100 }, 2]);
+  assert.ok(checked.limits.some(line => /^1 local source reference was not read here/.test(line)));
+  assert.ok(checked.limits.some(line => /^1 source reference was not read, being past the 10000/.test(line)));
+
+  const first = await session.call('atlas_stale', { limit: 100 });
+  const last = await session.call('atlas_stale', first.bounds.next);
+  assert.deepEqual([first.summary.length, last.summary.length, last.summary[0].uri, last.bounds.next],
+    [100, 1, 'missing-100.md', null]);
+  for (const page of [first, last]) {
+    assert.deepEqual(page.counts, { references: 10000, current: 0, changed: 0, missing: 101, denied: 0, unstamped: 2, remote: 9897 });
+    assert.deepEqual(page.bounds.summary, { available: 101, returned: page.summary.length });
+    assert.deepEqual([page.bounds.unread, page.bounds.exhaustive], [1, false]);
+    assert.ok(page.limits.some(line => /^1 unstamped local reference could not be read/.test(line)));
+  }
+  const tail = await session.call('atlas_stale', { full: true, offset: 9998, limit: 2 });
+  assert.deepEqual(tail.references.map(r => [r.source.uri, r.status, r.code]), [
+    ['style.md', 'unstamped', undefined], ['../report.md#method', 'unstamped', 'SOURCE_DENIED'],
+  ]);
+});
+
 test('agent stamp saves a draft for what was read, and stale then follows the cited section', async t => {
   const { root, parent, session, baseline } = await fixture(t);
   const before = await session.call('atlas_stale', {});
   assert.deepEqual(before.counts, { references: 1, current: 0, changed: 0, missing: 0, denied: 0, unstamped: 1, remote: 0 });
+  const restricted = await createToolSession(root).call('atlas_stale', {});
+  assert.deepEqual(restricted.counts, before.counts);
+  assert.match(restricted.limits.join(' '), /1 unstamped local reference could not be read/);
   await assert.rejects(session.call('atlas_stamp', { baseline: await baseline() }), { code: 'atlas.references.invalid-argument' });
   await assert.rejects(session.call('atlas_stamp', { baseline: '0'.repeat(64), all: true }), { code: 'STALE' });
   await assert.rejects(session.call('atlas_stamp', { all: true }), { code: 'INVALID_ARGUMENT' });
@@ -319,6 +424,29 @@ test('agent move and absorb prepare a repaired move and inspect incoming materia
   await assert.rejects(session.call('atlas_absorb', { text: 'New material.', source: { uri: 'reports/second.md' }, proposal: {} }), { code: 'INVALID_ARGUMENT' });
   // The completed move removed its journal, so there is nothing to recover.
   assert.deepEqual(await session.call('atlas_recover', {}), { format: 'atlas.transactions/1', status: 'ready', transactions: [], unreadable: [] });
+});
+
+test('atlas_absorb finds Facets by citation or wording alone without matching a Point or writing', async t => {
+  const { root, session, baseline } = await fixture(t, false);
+  const uri = '../report.md#method';
+  await writeFile(path.join(root, 'trees/service/facets/method.md'), markdown(
+    { id: 'method', on: 'recovery', via: 'evidence', targets: ['observed'], sources: [{ uri }] },
+    'Trial conditions', 'Only one laptop was tested.'));
+  const before = await baseline();
+  const cited = await session.call('atlas_absorb', { text: 'Network latency.', source: { uri, role: 'evidence' } });
+  const wording = await session.call('atlas_absorb', { text: 'extending', source: { uri: 'reports/second.md' } });
+  assert.equal((await session.call('atlas_refresh', {})).identity, before);
+  assert.deepEqual((await session.call('atlas_drafts', { action: 'list' })).drafts, []);
+  assert.deepEqual({ citation: cited.status, wording: wording.status }, { citation: 'candidates', wording: 'candidates' });
+  for (const [result, id] of [[cited, 'method'], [wording, 'limits']]) {
+    assert.deepEqual(result.candidates, [], id);
+    assert.deepEqual(result.interpretations.map(({ facet }) => [facet.tree, facet.id]), [['service', id]]);
+    assert.deepEqual(result.owners.map(({ tree, reasons }) => [tree.id, reasons]),
+      [['service', [{ kind: 'candidate-ownership', points: [], facets: [id] }]]]);
+  }
+  assert.deepEqual(cited.interpretations[0].reasons, [{ kind: 'exact-source-uri', uri, sourceIndexes: [0] }]);
+  const [reason] = wording.interpretations[0].reasons;
+  assert.deepEqual([reason.kind, reason.matches], ['lexical-candidate', [{ field: 'body', term: 'extending' }]]);
 });
 
 test('agent lists each draft and journal it cannot read beside the rest, and holds every apply while one is unfinished', async t => {

@@ -18,8 +18,11 @@ export const searchModule = new URL('../../../library/src/search.mjs', import.me
 
 /** What a decision or an observation adds to a Point. */
 const standingOf = point => point.type === 'decision' ? { type: 'decision', status: point.status } : point.type === 'observation' ? { type: 'observation', observedAt: point.observedAt } : null;
-/** A source reference: `uri`, optional `title`, `role`, `locator`, and `sha256`, the stamp. */
-const sourceFields = source => ({ uri: source.uri, title: source.title ?? null, role: source.role ?? null, locator: source.locator ?? null, stamp: source.sha256 ?? null });
+/** A source reference: `uri`, optional `title`, `role`, `revision`, `locator`, and `sha256`, the stamp. */
+const sourceFields = source => ({
+  uri: source.uri, title: source.title ?? null, role: source.role ?? null,
+  revision: source.revision ?? null, locator: source.locator ?? null, stamp: source.sha256 ?? null,
+});
 const remote = uri => /^https?:\/\//i.test(uri);
 
 /**
@@ -38,14 +41,22 @@ function referenceOf(view, record, href) {
   return null;
 }
 
-/**
- * Every link from one Point's prose to another Point, as the Library's reference index lists them:
- * `[{ from, to }]` by Point ID. The index returns at most 10000 references.
- */
-function pointLinks(view) {
-  return referenceIndex(view, { limit: 10000 }).references
-    .filter(reference => reference.from.kind === 'point' && reference.status === 'resolved' && reference.target.kind === 'point')
-    .map(reference => ({ from: reference.from.id, to: reference.target.id }));
+/** The bound the Library uses for a full reference scan, including in its review of a draft. */
+export const REFERENCE_LIMIT = 10000;
+
+/** Links between the Points held, and the limit if the Library stopped before it read every link and citation. */
+function pointLinks(view, points) {
+  const { references, bounds } = referenceIndex(view, { limit: REFERENCE_LIMIT });
+  const byPoint = new Map([...points.keys()].map(id => [id, { to: [], from: [] }]));
+  for (const { from, status, target } of references) {
+    if (from.kind !== 'point' || status !== 'resolved' || target.kind !== 'point') continue;
+    if (!points.has(from.id) || !points.has(target.id)) continue;
+    const { to } = byPoint.get(from.id);
+    if (!to.includes(target.id)) to.push(target.id);
+  }
+  // Build the incoming lists from the distinct outgoing links, visiting their owners in reading order.
+  for (const [id, { to }] of byPoint) for (const target of to) byPoint.get(target).from.push(id);
+  return { byPoint, limit: bounds.exhaustive ? null : bounds.limit };
 }
 
 /**
@@ -87,7 +98,8 @@ const asReference = file => {
  * Returns `{ status, identity, root, paths, diagnostics, view, atlas }`, and `sourcePages` once `linkSourcePages` has run.
  *   status       'ready', 'invalid' (diagnostics say why) or 'absent' (no Atlas at this root)
  *   view         the Library's view it was presented from, which the stale report reads
- *   atlas        null unless ready, else `{ id, title, style, accounts, points, facets }`
+ *   atlas        null unless ready, else `{ id, title, style, accounts, points, facets, referenceLimit }`
+ *     referenceLimit  null for a complete reference scan, else the bound that may leave Point links out
  *     style      `{ title, body, blocks, html }`, its text as a Point's is; its links lead only outside the Atlas
  *     accounts   Map of id to `{ id, title, scope, base, order }`; `order` is its Point IDs in reading order
  *     points     Map of id to `{ id, account, file, title, body, standing, uncertainty, sources, parent, children,
@@ -99,10 +111,10 @@ const asReference = file => {
  *                  next       the next Point in reading order: within the account, then the top claim of the
  *                             next account held; null at the end of the last
  *                  attached   keys of the Facets said of it; incoming: keys of other accounts' Facets that draw on it
- *                  linksTo    the IDs of the Points its prose links to, in the order the prose first names them;
- *                             linkedFrom: the IDs of the Points whose prose links to it, in the order of `points`.
- *                             Neither leaves anything out: a page drops what its outline already shows.
- *                  sources    `{ uri, title, role, locator, stamp, remote, shown, href }`
+ *                  linksTo    the IDs of the Points its title and prose link to, in order of first mention;
+ *                             linkedFrom: the IDs of the Points that link to it, in the order of `points`.
+ *                             A page drops what its outline already shows.
+ *                  sources    `{ uri, title, role, revision, locator, stamp, remote, shown, href }`
  *                  blocks     the prose as top-level blocks `{ source, html }`; html: the blocks joined.
  *                             Its links are written from the Point's own page, `/<id>/`
  *     facets     Map of key (`<tree>:<id>`) to `{ key, id, account, file, title, body, on, via, outside, targets,
@@ -139,18 +151,8 @@ export function present(view, { trees, sourceBase = null } = {}) {
     lazy(target, 'html', () => target.blocks.map(block => block.html).join(''));
   };
   // The links between Points are read from the Library's reference index once, when a page first asks for them.
-  let between = null;
-  const links = () => {
-    if (between) return between;
-    const order = [...points.keys()], found = new Map(order.map(id => [id, { to: [], from: new Set() }]));
-    for (const { from, to } of pointLinks(view)) {
-      if (!points.has(from) || !points.has(to)) continue;
-      if (!found.get(from).to.includes(to)) found.get(from).to.push(to);
-      found.get(to).from.add(from);
-    }
-    between = new Map(order.map(id => [id, { to: found.get(id).to, from: order.filter(other => found.get(id).from.has(other)) }]));
-    return between;
-  };
+  let between;
+  const links = () => between ??= pointLinks(view, points);
   const cited = record => (record.sources ?? []).map(reference => {
     const fields = sourceFields(reference), far = remote(fields.uri);
     return { ...fields, remote: far, shown: far ? fields.uri : shownPath(fields.uri), href: far ? fields.uri : sourceBase ? new URL(fields.uri, sourceBase).href : null };
@@ -165,8 +167,8 @@ export function present(view, { trees, sourceBase = null } = {}) {
       const above = parent === null ? [] : [...points.get(parent).above, parent];
       const point = { id, account: tree.id, file: record.path, title: record.title, body: record.body, standing: standingOf(record), uncertainty: record.uncertainty ?? null,
         sources: cited(record), parent, children: [], above, next: null, attached: [], incoming: [] };
-      lazy(point, 'linksTo', () => links().get(id).to);
-      lazy(point, 'linkedFrom', () => links().get(id).from);
+      lazy(point, 'linksTo', () => links().byPoint.get(id).to);
+      lazy(point, 'linkedFrom', () => links().byPoint.get(id).from);
       prose(point, record, '../');
       points.set(id, point);
       if (parent !== null) points.get(parent).children.push(id);
@@ -199,6 +201,7 @@ export function present(view, { trees, sourceBase = null } = {}) {
   lazy(style, 'blocks', () => renderBlocks(style.body));
   lazy(style, 'html', () => style.blocks.map(block => block.html).join(''));
   model.atlas = { id: source.id, title: source.title, style, accounts, points, facets };
+  lazy(model.atlas, 'referenceLimit', () => links().limit);
   return model;
 }
 

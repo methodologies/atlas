@@ -18,41 +18,55 @@ atlas --root ATLAS stale
 ```
 
 From a source checkout the command is `pnpm atlas`, run from the repository
-root ([Install Atlas](install.md#from-the-source-checkout)). When the Atlas
-cites files outside its own directory, grant the project too, with `PROJECT`
-the project's directory:
+root ([Install Atlas](install.md#from-the-source-checkout)). For sources
+outside the Atlas, grant only a trusted directory that contains them. Here
+`PROJECT` is the project directory.
 
 ```sh
 atlas --root ATLAS --allow-source-root PROJECT stale
 ```
 
-A stamped source outside the grants is reported `denied`, and an unstamped
-one `unstamped` with the `code` `SOURCE_DENIED`: neither was read, which says
-nothing about whether it changed
-([Source grants](../reference/configuration.md#source-grants)). Give the same
-grant to `read-source` and `stamp` below: without it, `read-source` reports
-such a source `denied`, and `stamp` lists it under `skipped` and leaves its
-stamp as it was.
+Atlas scans up to 10000 references, including remote ones. It reads local
+sources within the [source grants](../reference/configuration.md#source-grants).
 
-Read three things in the report:
+- Confirm that `status` is `ready`. An unavailable report can show zero
+  unread references without having checked the sources.
+- Check `limits`. If any `unstamped` local references could not be
+  read, a warning counts them across the scan, even with `denied` at zero
+  and an empty `summary`. Repeat the command with the same grants and
+  `--full` to see each failure's `code` and `reason`.
+- `counts` shows how many scanned references are `current`, `changed`,
+  `missing`, `denied`, `unstamped` or `remote`. An `unstamped` reference is
+  never reported `changed`. [Stamp a Point](#stamp-what-was-read) once it has
+  been read against its sources.
+- `summary` lists each changed or missing source once, by its `uri`. Its
+  `citers` are the Points and Facets to read again.
 
-- `counts`: how many source references are `current`, `changed`, `missing`,
-  `denied`, `unstamped` or `remote`. An `unstamped` reference is never
-  reported `changed`: stamp a Point once it has been read against its sources
-  ([Stamp what was read](#stamp-what-was-read)).
-- `summary`: each changed or missing source once, by its `uri`.
-- `citers` under each: the Points and Facets that cite it. These are what to
-  read again.
+Each page holds up to 100 entries per list by default. While `bounds.next`
+is non-null, replace `NEXT` below with that JSON object unchanged. Use the
+same source grants, omitting `--allow-source-root PROJECT` if you ran without it.
 
-The summary holds 100 sources by default. When `bounds.exhaustive` is
-`false`, there is more: give `bounds.next` back as INPUT,
-`echo 'NEXT' | atlas --root ATLAS stale -` with `NEXT` that object, for the
-next page, and look at `bounds.unread`, the references past the report's
-bound that it did not read
+```sh
+echo 'NEXT' | atlas --root ATLAS --allow-source-root PROJECT stale -
+```
+
+When `bounds.next` is `null`, there are no more pages. If `bounds.exhaustive`
+is still `false`, `bounds.unread` counts the references beyond the scan limit.
+Paging cannot reach them
 ([The stale report](../reference/sources.md#the-stale-report)).
 
-On a copy of the shipped example, after a clause was added to one sentence of
-the brief's "Offline work" section:
+`SOURCE_DENIED` means the source lies outside the grants. A stamped reference
+then shows `denied` and an unstamped one stays `unstamped`. In either case,
+Atlas could not check for changes. Keep the same grants for `read-source`
+and `stamp` below. Outside the grants, `read-source` reports `denied` and
+`stamp` lists the source under `skipped`, leaving its stamp as it was.
+
+In a disposable copy of Offline Notes, add this requirement at the end
+of **Offline work** in `sources/brief.md`.
+
+> After a save completes, the note must also survive a forced close.
+
+Run the stale report again. Here are the relevant entries.
 
 ```text
   "counts": {
@@ -83,10 +97,9 @@ The section changed, so the Point that cites it is listed; so are the two
 Points that cite the whole brief, `product-purpose` and `storage-purpose`.
 The ten other references stay `current`.
 
-The Portal marks the same on each Point's page: the sources line of "Offline
-work stays on the current device" reads "3 sources · 1 changed since this was
-checked", and the source's line carries `△ changed since this was checked`
-([Read an Atlas](read-an-atlas.md#check-what-a-point-rests-on)).
+On **A saved note should reopen offline after a normal close**, expand
+the sources. The Portal marks the reference to **Offline work** with
+“changed since this was checked” ([Read an Atlas](read-an-atlas.md#check-what-a-point-rests-on)).
 
 ## Have the agent read again
 
@@ -105,11 +118,13 @@ It then prepares a change for each record that no longer holds, or tells you
 that it still does. You read the change and apply it as in
 [Ask your agent for a change](ask-for-a-change.md).
 
-In the example, the added clause asks that saved work survive a forced close
-as well. "Offline work stays on the current device" did not say so, and the
-agent prepared a change that says it, and that no trial has tested it. The two
-top Points, and the Facet attached to "Offline work stays on the current
-device", still held, and needed no change.
+In Offline Notes, the **requirement** now includes a forced close.
+The **observation** still covers one normal restart. Ask the agent to
+revise the offline-work Point and check both top Points and the attached
+Facet for language that equates the new requirement with demonstrated
+recovery. Preserve the original observation and its date. A trial that
+forces the app to close after the save indication would test the added
+requirement.
 
 Apply each correction before you stamp. A stamp is prepared against the Atlas
 as it stands, so a stamp draft prepared before a correction is applied is
@@ -153,7 +168,8 @@ atlas --root ATLAS apply ID --revision REV
   "status": "complete",
 ```
 
-`atlas --root ATLAS stale`, with `--allow-source-root PROJECT` when you gave
-it above, now reports `"status": "ready"`, with `changed`, `missing` and
-`denied` all 0 in `counts` and an empty `summary`, and no sources line in the
-Portal carries a mark.
+Run `atlas --root ATLAS stale` again with the same source grants. In this
+example, `status` is `ready`, `bounds.exhaustive` is `true` and `limits` has
+no warning about unread references. The counts for `changed`, `missing` and
+`denied` are all 0, `summary` is empty and no sources line in the Portal
+carries a mark.

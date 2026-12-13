@@ -1,15 +1,15 @@
 ---
-{"id":"delivery-dependency","on":"delivery-promise","via":"architecture","targets":["sync-policy"],"sources":[{"uri":"sources/brief.md#save-and-delivery-states","title":"Fictional product brief","role":"evidence","sha256":"e2994693c925d2678929c7750c8abbf87fb038f30ba74335ebc6940a2c209ff3"}]}
+{"id":"delivery-dependency","on":"delivery-promise","via":"architecture","targets":["sync-policy"],"sources":[{"uri":"sources/brief.md#save-and-delivery-states","title":"Fictional product brief","role":"evidence","sha256":"1b544f420724bf5d8869236267c1450135fa0f183b780ba77ba81330c5439e9e"}]}
 ---
 # The delivery wording depends on the receipt rule
 
-Read through Storage and delivery, [the wording decision](../points/promise.md)
-holds only as far as [the receipt rule](../../architecture/points/sync.md)
-does. The app may say **Sent for sync** once that revision has a receipt, and
-not before. Until then it goes on saying the note is saved on this device.
+Under [the selected wording](../points/promise.md), the app may say
+**Saved on this device** after local persistence. An outstanding delivery
+must remain visible. The [receipt rule](../../architecture/points/sync.md)
+gives Product its condition for saying **Sent for sync**. The receipt must
+cover the edit the writer is looking at.
 
-So the wording promises no more than a receipt does: the server accepted the
-revision, and nothing about other devices. If Storage and delivery changes what
-a receipt means, this reading and the wording are read again together. The
-dependency shows that one decision relies on the other; it does not show that
-either is built.
+A receipt for an earlier edit can coexist with a pending delivery for this
+one. Neither a local save nor a receipt establishes that another device
+has this revision. If the receipt rule changes, review the label and its
+meaning together. Both decisions describe intended behavior.

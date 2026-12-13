@@ -145,7 +145,7 @@ test('a state location the Library refuses is the refusal of every tool that kee
     const view = value(await rpc.call('atlas_open'));
     const refusal = { status: 'error', error: { code, message } };
     for (const [name, args] of [['atlas_stale', {}], ['atlas_read_source', { source: { uri: 'source.txt' } }], ['atlas_stamp', { baseline: view.identity, all: true }], ['atlas_validate', { from: '.atlas-candidate' }],
-      ['atlas_candidate', {}], ['atlas_prepare', { baseline: view.identity, reason: 'Refused.', changes: [note('Refused.')] }], ['atlas_init', { baseline: view.identity, id: 'other', title: 'Other', styleId: 'concise-subjects' }],
+      ['atlas_candidate', {}], ['atlas_prepare', { baseline: view.identity, reason: 'Refused.', changes: [note('Refused.')] }], ['atlas_init', { baseline: view.identity, id: 'other', title: 'Other', styleId: 'field-guide' }],
       ['atlas_move', { baseline: view.identity, point: 'note', path: 'trees/service/points/moved.md', reason: 'Refused.' }], ['atlas_review', { id: 'absent' }], ['atlas_drafts', { action: 'list' }],
       ['atlas_apply', { id: 'absent', expectedRevision: '0'.repeat(64) }], ['atlas_recover', {}]]) {
       const refused = await rpc.call(name, args);
@@ -284,9 +284,18 @@ test('apply and delete need the exact revision of the draft, and a new Atlas sta
   const fresh = client(t, empty); await fresh.init();
   const none = value(await fresh.call('atlas_open'));
   assert.equal(none.status, 'invalid');
-  assert.equal(value(await fresh.call('atlas_init', { baseline: none.identity, id: 'fresh', title: 'Fresh' })).error.code, 'INVALID_REQUEST');
-  assert.equal(value(await fresh.call('atlas_init', { baseline: none.identity, id: 'fresh', title: 'Fresh', styleId: 'concise-subjects', styleContent: '# Both\n\nRefused.\n' })).error.code, 'INVALID_REQUEST');
-  const created = value(await fresh.call('atlas_init', { baseline: none.identity, id: 'fresh', title: 'Fresh', styleId: 'concise-subjects' }));
+  const init = { baseline: none.identity, id: 'fresh', title: 'Fresh' };
+  for (const selection of [{}, { styleId: 'unknown-style' }, { styleId: 'concise-subjects' }, { styleId: 'field-guide', styleContent: '# Both\n\nRefused.\n' }]) {
+    const refused = await fresh.call('atlas_init', { ...init, ...selection });
+    assert.deepEqual([refused.result.isError, value(refused).error.code], [true, 'INVALID_REQUEST'], JSON.stringify(selection));
+  }
+  assert.deepEqual(value(await fresh.call('atlas_drafts', { action: 'list' })).drafts, []);
+  const reference = value(await fresh.call('atlas_init', { ...init, styleId: 'technical-reference' }));
+  const review = value(await fresh.call('atlas_review', { id: reference.id, expectedRevision: reference.revision, full: true }));
+  assert.equal(review.effects.changedStyle.after.title, 'Technical reference');
+  assert.equal(review.effects.changedStyle.after.body, value(await fresh.call('atlas_styles', { id: 'technical-reference' })).style.body);
+  const created = value(await fresh.call('atlas_init', { ...init, styleId: 'field-guide' }));
+  assert.notEqual(created.id, reference.id);
   assert.deepEqual(created.plan.changes.map(change => change.path), ['atlas.json', 'style.md']);
   assert.deepEqual(await readdir(empty), []);
   assert.equal(value(await fresh.call('atlas_apply', { id: created.id, expectedRevision: created.revision })).view.status, 'ready');
@@ -294,8 +303,26 @@ test('apply and delete need the exact revision of the draft, and a new Atlas sta
   const outlined = await fresh.call('atlas_outline');
   assert.deepEqual([outlined.result.isError, value(outlined).status, value(outlined).trees], [false, 'ready', []]);
   assert.deepEqual([value(await fresh.call('atlas_outline', { tree: 'service' })).status], ['missing']);
-  assert.equal(value(await fresh.call('atlas_inspect', { style: true })).record.title, value(await fresh.call('atlas_styles', { id: 'concise-subjects' })).style.title);
+  const selected = value(await fresh.call('atlas_styles', { id: 'field-guide' })).style;
+  assert.deepEqual(value(await fresh.call('atlas_inspect', { style: true })).record, { title: selected.title, body: selected.body, path: 'style.md' });
+  assert.equal(await readFile(path.join(empty, 'style.md'), 'utf8'), selected.content);
   await fresh.close();
+});
+
+test('atlas_init preserves complete custom text even when the title matches a curated Style', { timeout: 10000 }, async t => {
+  const root = await tempDirectory('atlas-agent-style-');
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const rpc = client(t, root); await rpc.init();
+  const baseline = value(await rpc.call('atlas_open')).identity;
+  const styleContent = '# Technical reference\n\nKeep a Tree for each service and state the version beside every result.\n';
+  const draft = value(await rpc.call('atlas_init', { baseline, id: 'services', title: 'Services', styleContent }));
+  assert.equal(draft.plan.status, 'ready');
+  assert.deepEqual(await readdir(root), []);
+  assert.equal(value(await rpc.call('atlas_apply', { id: draft.id, expectedRevision: draft.revision })).status, 'complete');
+  assert.equal(await readFile(path.join(root, 'style.md'), 'utf8'), styleContent);
+  assert.deepEqual(value(await rpc.call('atlas_inspect', { style: true })).record,
+    { title: 'Technical reference', body: 'Keep a Tree for each service and state the version beside every result.', path: 'style.md' });
+  await rpc.close();
 });
 
 test('cancellation suppresses queued work and leaves the session usable', { timeout: 10000 }, async t => {
@@ -360,7 +387,8 @@ async function walk(t, { directory, root, uri }) {
   await rpc.init();
   const guide = value(await rpc.call('atlas_guide'));
   assert.equal(guide.content, await readGuide());
-  assert.match(guide.content, /run `candidate`: it writes a fresh copy of the\s+Atlas's records into `\.atlas-candidate\/` at the Atlas root/);
+  assert.match(guide.content, /`candidate`[\s\S]+?`\.atlas-candidate\/` at the Atlas root/);
+  assert.match(guide.content, /`changes` and\s+`ignored`/);
 
   const candidate = value(await rpc.call('atlas_candidate'));
   assert.deepEqual(Object.keys(candidate), ['format', 'status', 'path', 'files', 'baseline']);
@@ -370,6 +398,16 @@ async function walk(t, { directory, root, uri }) {
   const copy = path.join(candidate.path, 'trees/service/points/note.md');
   const edited = (await readFile(copy, 'utf8')).replace('Each note is kept in local storage.', 'Each note is kept in local storage until it is sent.');
   await writeFile(copy, edited);
+
+  // A ready copy can still hold work that will not enter the draft. Save it
+  // separately before the next candidate replaces this folder.
+  const note = path.join(candidate.path, 'review-notes.md');
+  await writeFile(note, 'Check what an acknowledgement establishes.\n');
+  const preview = value(await rpc.call('atlas_validate', { from: '.atlas-candidate' }));
+  assert.equal(preview.status, 'ready');
+  assert.deepEqual(preview.ignored, ['review-notes.md']);
+  await writeFile(path.join(directory, 'review-notes.md'), await readFile(note));
+  await rm(note);
 
   const checked = value(await rpc.call('atlas_validate', { from: '.atlas-candidate' }));
   assert.deepEqual(checked, { format: 'atlas.validation/1', status: 'ready', identity: checked.identity, diagnostics: [], candidate: candidate.path,
